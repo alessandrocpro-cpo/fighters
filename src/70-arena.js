@@ -510,7 +510,9 @@ class FightPlayer {
       sh.x += sh.v * dt; if (sh.x > sr) sh.x = sl; if (sh.x < sl) sh.x = sr;
       drawShip(c, sh.x, sh.y + Math.sin(now / 1400 + sh.s * 9) * 3, sh.s, mix(T.far, '#000000', .25 - sh.s * .1), T.glow, sh.v > 0 ? 1 : -1);
     }
+    this.drawShafts(c, now, wings);
     layer(lay.front);
+    this.drawMist(c, now, xl, xr);
     this.drawMotes(c, now, dt);
     for (const k of wings) { c.save(); c.translate(k * AW, 0); this.drawMotes(c, now, 0); c.restore(); }
     RIM = T.rim;
@@ -524,6 +526,7 @@ class FightPlayer {
     if (hv.power > 0) { c.save(); c.globalAlpha = (.45 + .2 * Math.sin(now / 90)) * hv.power; const g = c.createRadialGradient(hv.x, this.chest(hv), 10, hv.x, this.chest(hv), 90); g.addColorStop(0, 'rgba(255,185,148,.5)'); g.addColorStop(1, 'rgba(255,185,148,0)'); c.fillStyle = g; c.beginPath(); c.arc(hv.x, this.chest(hv), 90, 0, TAU); c.fill(); c.restore(); }
     const order = Object.values(this.v).sort((a, b) => (b.pose.rot ? 1 : 0) - (a.pose.rot ? 1 : 0) || a.y - b.y);
     for (const v of order) {
+      if (v.boss && v.alpha > .9) this.drawBossAura(c, v, now);
       if (v.glow > 0) { const g = c.createRadialGradient(v.x, this.chest(v), 5, v.x, this.chest(v), 70); g.addColorStop(0, `rgba(120,255,160,${.55 * v.glow})`); g.addColorStop(1, 'rgba(120,255,160,0)'); c.fillStyle = g; c.fillRect(v.x - 80, v.y - 160, 160, 190); }
       if (v.flash > 0) this.drawFlashed(c, v, now); else drawFighter(c, v, now);
     }
@@ -534,6 +537,7 @@ class FightPlayer {
     if (this.qte && !this.qte.done) this.drawQte(c, now);
     this.drawTexts(c, dt);
     this.drawCallout(c);
+    this.drawDanger(c, now, cw, ch);
     if (this.flashes.length) {
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
       for (const f of this.flashes.slice()) {
@@ -605,6 +609,61 @@ class FightPlayer {
     chips(this.v.L, hl); if (this.v.R) chips(this.v.R, rl);
   }
   /* Gros titre centré (coup parfait, parade, technique) : impossible à rater */
+  /* Rayons de lumière depuis la source du décor (halo derrière le monument), lents et additifs */
+  drawShafts(c, now, wings) {
+    const T = this.tier, ox = [0, ...wings.map(k => k * AW)];
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const dx of ox) for (let i = 0; i < 5; i++) {
+      const a0 = 1.78 + i * .26 + Math.sin(now / 6100 + i * 1.7) * .05, wd = .035 + (i % 3) * .02, L = 430, sx = 270 + dx, sy = 40;
+      c.globalAlpha = Math.max(0, .1 + .05 * Math.sin(now / 2600 + i * 2.1));
+      const g = c.createLinearGradient(sx, sy, sx + Math.cos(a0) * L, sy + Math.sin(a0) * L);
+      g.addColorStop(0, T.glow); g.addColorStop(.55, T.glow + '55'); g.addColorStop(1, T.glow + '00');
+      c.fillStyle = g; c.beginPath(); c.moveTo(sx, sy);
+      c.lineTo(sx + Math.cos(a0 - wd) * L, sy + Math.sin(a0 - wd) * L); c.lineTo(sx + Math.cos(a0 + wd) * L, sy + Math.sin(a0 + wd) * L);
+      c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+  /* Brume au ras du sol, qui dérive lentement derrière les combattants */
+  drawMist(c, now, xl, xr) {
+    const T = this.tier, span = xr - xl + 400;
+    c.save();
+    for (let i = 0; i < 5; i++) {
+      const x = xl - 200 + ((i * 173 + now * (.006 + i * .002)) % span), y = GROUND - 14 + (i % 3) * 9, rx = 140 + (i % 2) * 60;
+      const g = c.createRadialGradient(x, y, 4, x, y, rx);
+      g.addColorStop(0, T.sky[2] + '2e'); g.addColorStop(1, T.sky[2] + '00');
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, rx, 22, 0, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+  /* Boss : lueur pulsée sous ses pieds et braises qui montent, à la couleur des fissures du palier */
+  drawBossAura(c, v, now) {
+    const T = this.tier, r = (v.sprite ? v.sprite.body + 70 : 80) * v.scale, p = .75 + .25 * Math.sin(now / 420);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 * p;
+    const g = c.createRadialGradient(v.x, v.y, 4, v.x, v.y, r);
+    g.addColorStop(0, T.crack + 'cc'); g.addColorStop(.5, T.crack + '33'); g.addColorStop(1, T.crack + '00');
+    c.fillStyle = g; c.beginPath(); c.ellipse(v.x, v.y, r, r * .28, 0, 0, TAU); c.fill(); c.restore();
+    if (!this.skipped && this.udt && Math.random() < .3) {
+      const w = (v.sprite ? v.sprite.body + 30 : 50) * v.scale;
+      this.fx.push({ kind: 'spark', x: v.x + (Math.random() - .5) * w * 2, y: v.y - Math.random() * 20, vx: (Math.random() - .5) * .02, vy: -.04 - Math.random() * .05, life: 0, max: 700 + Math.random() * 500, col: Math.random() < .6 ? T.crack : T.accent, s: 1.2 + Math.random() * 1.8, rot: 0 });
+    }
+  }
+  /* PV du héros sous 30 % : bords de l'écran qui battent en rouge, battement de cœur, musique étouffée */
+  drawDanger(c, now, cw, ch) {
+    const U = this.F && this.F.U && this.F.U.L, hp = this.hpNow && this.hpNow.L != null ? this.hpNow.L : U && U.hp;
+    const r = U && hp != null ? hp / U.st.maxHp : 1, on = r > 0 && r < .3 && !this.skipped && !this.ended;
+    this.danger = clamp((this.danger || 0) + (on ? .04 : -.06), 0, 1);
+    if (on !== !!this._dangerOn) { this._dangerOn = on; Music.danger(on); }
+    if (this.danger <= 0) return;
+    const beat = (now % 900) / 900, pulse = Math.max(Math.exp(-beat * 9), .6 * Math.exp(-Math.max(0, beat - .18) * 9) * (beat > .18 ? 1 : 0));
+    if (on && beat < this._lastBeat) Sfx.play('heart');
+    this._lastBeat = beat;
+    const k = this.danger * (.5 + .4 * pulse) * (1 - r / .3 * .4);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    const g = c.createRadialGradient(cw / 2, ch * .45, Math.min(cw, ch) * .32, cw / 2, ch * .45, Math.max(cw, ch) * .75);
+    g.addColorStop(0, 'rgba(180,10,24,0)'); g.addColorStop(1, `rgba(180,10,24,${k.toFixed(3)})`);
+    c.fillStyle = g; c.fillRect(0, 0, cw, ch); c.restore();
+  }
   drawCallout(c) {
     const o = this.callout; if (!o) return;
     o.life += this.udt; const k = o.life / o.max;
@@ -779,7 +838,13 @@ class FightPlayer {
     oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = 'source-atop'; oc.fillStyle = `rgba(255,255,255,${v.flash * .85})`; oc.fillRect(0, 0, o.width, o.height); oc.globalCompositeOperation = 'source-over';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(o, 0, 0); c.restore();
   }
-  setHp(hp) { if (hp) this.o.onHp && this.o.onHp(hp); }
+  setHp(hp) {
+    if (!hp) return;
+    this.hpNow = hp; this.o.onHp && this.o.onHp(hp);
+    // boss sous la moitié de ses PV : la musique passe à la couche intense (à la prochaine mesure)
+    const R = this.F && this.F.U && this.F.U.R;
+    if (this.o.enemy.boss && R && hp.R != null && !this._bossHalf && hp.R > 0 && hp.R < R.st.maxHp * .5) { this._bossHalf = true; Music.intensity(1); }
+  }
   log(t, side) { this.o.onLog && this.o.onLog(t, side); }
   sync() { this.o.onRage && this.o.onRage(this.F); }
 
@@ -839,9 +904,14 @@ class FightPlayer {
   /* ----- Boucle de combat interactive ----- */
   async run() {
     const F = this.F;
-    if (this.o.enemy.boss) { this.shake(5); Sfx.play('ko'); }
+    if (this.o.enemy.boss) {
+      // entrée du boss : colonne de lumière, onde, titre du gardien du palier
+      const R = this.v.R, col = this.tier.accent;
+      this.shake(7); Sfx.play('boss'); this.pillar(R, col); this.ring(R, col); setTimeout(() => this.ring(R, '#ffffff'), 120); this.flash(col, .2, 520); this.punch(R, .05);
+      this.call((this.o.enemy.title || 'Boss').toUpperCase(), `${this.o.enemy.name} · gardien de l'étage ${this.o.floor}`, col, 1900);
+    }
     this.sync();
-    await this.wait(this.o.enemy.boss ? 1100 : 800);
+    await this.wait(this.o.enemy.boss ? 1700 : 800);
     let guard = 0;
     while (!F.over && guard++ < 6000) {
       if (this.skipped) { F.runAuto(); break; }
@@ -1002,6 +1072,7 @@ class FightPlayer {
     await this.wait(80);
   }
   async playEnd(W) {
+    this.ended = true;
     const Lz = W === 'L' ? 'R' : 'L';
     const lv = this.v[Lz];
     setPose(lv, 'ko', 7); lv.expr = 'ko'; lv.stun = 0;
@@ -1030,6 +1101,7 @@ class FightPlayer {
     for (const w of this.waits) w.res(); this.waits = [];
   }
   finalize() {
+    this.ended = true; if (this._dangerOn) { this._dangerOn = false; Music.danger(false); }
     const hp = this.F.snap(), W = this.F.winner;
     this.setHp(hp);
     for (const id in this.v) {
@@ -1038,27 +1110,38 @@ class FightPlayer {
       if (dead) { setPose(v, 'ko', 50); v.expr = 'ko'; } else if (id[0] === W) { setPose(v, 'victory', 50); v.expr = 'grin'; } else setPose(v, 'idle', 50);
     }
   }
-  destroy() { this.alive = false; if (this.qte) this.endQte(false); }
+  destroy() { this.alive = false; if (this.qte) this.endQte(false); if (this._dangerOn) { this._dangerOn = false; Music.danger(false); } }
 }
 /* ---------- Audio : synthé minimal, zéro fichier ---------- */
 const Sfx = {
   ctx: null, on: true,
   init() { if (this.ctx) return; try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.on = false; } },
+  pv: 1, vv: 1,
+  /* Sortie commune des bruitages et de la musique : limiteur doux (marge, pas de saturation quand tout se cumule) */
+  get out() {
+    const a = this.ctx; if (!a) return null;
+    if (!this._out) { const l = a.createDynamicsCompressor(); l.threshold.value = -8; l.knee.value = 6; l.ratio.value = 12; l.attack.value = .003; l.release.value = .25; l.connect(a.destination); this._out = l; }
+    return this._out;
+  },
   _noise(dur, freq, q, vol, sweep) {
     const a = this.ctx, n = a.createBufferSource(), b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, a.currentTime + dur);
-    const g = a.createGain(); g.gain.value = vol; n.connect(f); f.connect(g); g.connect(a.destination); n.start();
+    n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * this.pv; f.Q.value = q;
+    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep * this.pv, a.currentTime + dur);
+    const g = a.createGain(); g.gain.value = vol * this.vv; n.connect(f); f.connect(g); g.connect(this.out); n.start();
   },
   _tone(freq, dur, type, vol, slide, delay) {
     const a = this.ctx, o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + (delay || 0);
-    o.type = type; o.frequency.setValueAtTime(freq, t0); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
-    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
-    o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0 + dur);
+    o.type = type; o.frequency.setValueAtTime(freq * this.pv, t0); if (slide) o.frequency.exponentialRampToValueAtTime(slide * this.pv, t0 + dur);
+    g.gain.setValueAtTime(vol * this.vv, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
+    o.connect(g); g.connect(this.out); o.start(t0); o.stop(t0 + dur);
   },
   play(name) {
     if (!this.on || !this.ctx) return;
+    // bruitages répétés (coups, parades, esquives) : légère variation de hauteur et de volume à chaque fois
+    const vary = name === 'swoosh' || name === 'hit' || name === 'crit' || name === 'block' || name === 'dodge';
+    this.pv = vary ? 1 + (Math.random() - .5) * .1 : 1; this.vv = vary ? .85 + Math.random() * .3 : 1;
+    if (name === 'boss') Music.duck(.3, 1400); else if (name === 'death') Music.duck(.4, 1800);
     try {
       if (name === 'swoosh') this._noise(.14, 900, 1.2, .35, 3000);
       else if (name === 'hit') { this._noise(.12, 400, .8, .9); this._tone(140, .14, 'sine', .5, 60); }
@@ -1075,6 +1158,8 @@ const Sfx = {
       else if (name === 'good') this._tone(880, .12, 'triangle', .1);
       else if (name === 'miss') this._tone(220, .14, 'sine', .08, 160);
       else if (name === 'ability') { this._tone(160, .35, 'sawtooth', .1, 640); this._noise(.3, 1200, .8, .4, 300); }
+      else if (name === 'heart') { this._tone(62, .16, 'sine', .32, 40); this._tone(58, .14, 'sine', .22, 38, .16); }
+      else if (name === 'boss') { this._tone(55, 1.2, 'sawtooth', .09, 41); this._tone(82, 1.1, 'sine', .3, 41); this._noise(.9, 160, .5, .7, 60); [220, 233, 311].forEach((f, i) => this._tone(f, .9, 'triangle', .05, f * .98, .12 + i * .05)); }
       else if (name === 'guard') { this._tone(520, .3, 'sine', .14, 780); this._tone(780, .3, 'triangle', .06, 1040, .05); }
     } catch (e) { /* audio non critique */ }
   },

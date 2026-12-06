@@ -511,7 +511,7 @@ h1, h2, h3 { margin: 0; font-family: var(--f-display); font-weight: 400; letter-
 <script>
 /* ---- 00-core.js ---- */
 'use strict';
-const GAME_VERSION = '0.9.2'; // incrémenté à chaque release (voir CHANGELOG.md)
+const GAME_VERSION = '0.10.0'; // incrémenté à chaque release (voir CHANGELOG.md)
 /* ===== CORE : utilitaires partagés (logique + rendu) ===== */
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1756,9 +1756,42 @@ function drawSpriteFighter(c, v) {
   const cl = S.clips[v.anim] || S.clips.idle;
   let i = Math.floor((v.animT || 0) / cl.ms); i = cl.loop ? i % cl.f.length : Math.min(i, cl.f.length - 1);
   const n = cl.f[i], sx = (n % S.cols) * S.fw, sy = Math.floor(n / S.cols) * S.fh;
-  c.save(); c.translate(v.x, v.y + (v.anim === 'dodge' ? p.bodyY * .6 : 0)); c.scale(k * v.face * fx, k * fy); c.globalAlpha *= v.alpha;
-  if (S.pixel) c.imageSmoothingEnabled = false;
-  c.drawImage(img, sx, sy, S.fw, S.fh, -S.px, -S.py, S.fw, S.fh);
+  const kx = k * fx, ky = k * fy, yo = v.anim === 'dodge' ? p.bodyY * .6 : 0;
+  /* Éclairage de l'arène, comme pour les personnages dessinés : lumière du ciel en haut, ombre près du sol,
+     liseré de contre-jour à la couleur du palier. Les personnages peints s'intègrent au décor et se détachent
+     des fonds sombres. Rendu dans un calque hors écran, à la résolution de l'écran. */
+  const m = c.getTransform(), Sc = Math.hypot(m.a, m.b) || 1;
+  const bx0 = v.x - (v.face > 0 ? S.px : S.fw - S.px) * kx - 4, by0 = v.y + yo - S.py * ky - 4;
+  const W = Math.ceil((S.fw * kx + 8) * Sc), H = Math.ceil((S.fh * ky + 8) * Sc);
+  if (W < 2 || H < 2 || W > 4096 || H > 4096) return;
+  if (_litA.width < W || _litA.height < H) { _litA.width = _litB.width = Math.max(_litA.width, W); _litA.height = _litB.height = Math.max(_litA.height, H); }
+  const a = _litA.getContext('2d');
+  a.setTransform(1, 0, 0, 1, 0, 0); a.globalAlpha = 1; a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, W, H);
+  a.setTransform(Sc, 0, 0, Sc, -bx0 * Sc, -by0 * Sc); a.translate(v.x, v.y + yo); a.scale(kx * v.face, ky);
+  a.imageSmoothingEnabled = !S.pixel;
+  a.drawImage(img, sx, sy, S.fw, S.fh, -S.px, -S.py, S.fw, S.fh);
+  a.imageSmoothingEnabled = true;
+  a.setTransform(1, 0, 0, 1, 0, 0);
+  a.globalCompositeOperation = 'source-atop';
+  const gy = (v.y - by0) * Sc, top = gy - S.H * ky * Sc;
+  const g = a.createLinearGradient(0, top, 0, gy);
+  g.addColorStop(0, 'rgba(255,238,214,.14)'); g.addColorStop(.45, 'rgba(255,238,214,0)'); g.addColorStop(.8, 'rgba(24,12,40,.08)'); g.addColorStop(1, 'rgba(24,12,40,.38)');
+  a.fillStyle = g; a.fillRect(0, 0, W, H);
+  if (RIM && !ko) {
+    const b = _litB.getContext('2d');
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, W, H);
+    // liseré du côté de la source de lumière du décor (haut, légèrement à droite), le même pour tous :
+    // silhouette teinte, moins la même silhouette décalée vers le bas-gauche
+    const d = 2.4 * Sc;
+    b.drawImage(_litA, 0, 0, W, H, 0, 0, W, H);
+    b.globalCompositeOperation = 'source-in'; b.fillStyle = RIM; b.fillRect(0, 0, W, H);
+    b.globalCompositeOperation = 'destination-out'; b.drawImage(_litA, 0, 0, W, H, -d * .6, d, W, H);
+    b.globalCompositeOperation = 'source-over';
+    a.globalCompositeOperation = 'source-atop'; a.globalAlpha = .85; a.drawImage(_litB, 0, 0, W, H, 0, 0, W, H); a.globalAlpha = 1;
+  }
+  a.globalCompositeOperation = 'source-over';
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha *= v.alpha;
+  c.drawImage(_litA, 0, 0, W, H, m.a * bx0 + m.c * by0 + m.e, m.b * bx0 + m.d * by0 + m.f, W, H);
   c.restore();
 }
 /* Cadrage portrait (tête) d'un personnage peint */
@@ -1768,13 +1801,16 @@ function spritePortrait(v) {
 }
 
 /* ---------- Ennemis peints : type selon l'origine (boss : grandes créatures), puis déclinaison ---------- */
+/* Les atlases en pixel art (knight, necro, rogue, slimeking) restent dans les données mais ne sont plus tirés :
+   ils juraient avec les personnages peints. Boss : une grande créature par palier, choisie pour son décor. */
 const ENEMY_POOL = {
-  brute: ['goblin', 'mushroom', 'knight', 'golem', 'swordsman'],
-  lame: ['rogue', 'samurai', 'goblin', 'slime', 'swordsman'],
-  colosse: ['golem', 'knight', 'mushroom', 'slime'],
-  tempete: ['necro', 'slime', 'rogue', 'samurai', 'mech'],
+  brute: ['goblin', 'mushroom', 'golem', 'swordsman', 'mech'],
+  lame: ['samurai', 'goblin', 'slime', 'swordsman', 'mech'],
+  colosse: ['golem', 'mushroom', 'slime', 'mech'],
+  tempete: ['slime', 'samurai', 'mech', 'goblin', 'swordsman'],
 };
-const BOSS_POOL = ['slimeboss', 'golem', 'slimeking', 'necro', 'knight', 'mech', 'samurai', 'slimeboss', 'slimeking', 'golem'];
+const BOSS_POOL = ['slimeboss', 'golem', 'mech', 'samurai', 'mushroom', 'slimeboss', 'swordsman', 'golem', 'mech', 'samurai'];
+const BOSS_SIZE = { mushroom: 1.45, goblin: 1.3, slime: 1.8 }; // petites créatures agrandies quand elles gardent un palier
 const ENEMY_HUES = [0, 0, 0, 25, 60, 110, 165, 200, 250, 300];
 const heroChar = () => (typeof S !== 'undefined' && S && S.hero && SPRITES[S.hero.char]) ? S.hero.char : 'swordsman';
 function enemyLook(ent) {
@@ -1785,7 +1821,7 @@ function enemyLook(ent) {
   const h = rr.pick(ENEMY_HUES), q = x => Math.round(x * 20) / 20;
   return {
     id, tint: { h, s: q(h ? rr.range(.8, 1.3) : rr.range(.9, 1.15)), b: q(rr.range(.85, 1.1)) },
-    size: ent.boss ? rr.range(1.02, 1.12) : rr.range(.86, 1.16), sx: rr.range(.9, 1.12), sy: rr.range(.93, 1.08),
+    size: ent.boss ? rr.range(1.02, 1.12) * (BOSS_SIZE[id] || 1) : rr.range(.86, 1.16), sx: rr.range(.9, 1.12), sy: rr.range(.93, 1.08),
   };
 }
 function drawFighter(c, v, t) {
@@ -2504,7 +2540,9 @@ class FightPlayer {
       sh.x += sh.v * dt; if (sh.x > sr) sh.x = sl; if (sh.x < sl) sh.x = sr;
       drawShip(c, sh.x, sh.y + Math.sin(now / 1400 + sh.s * 9) * 3, sh.s, mix(T.far, '#000000', .25 - sh.s * .1), T.glow, sh.v > 0 ? 1 : -1);
     }
+    this.drawShafts(c, now, wings);
     layer(lay.front);
+    this.drawMist(c, now, xl, xr);
     this.drawMotes(c, now, dt);
     for (const k of wings) { c.save(); c.translate(k * AW, 0); this.drawMotes(c, now, 0); c.restore(); }
     RIM = T.rim;
@@ -2518,6 +2556,7 @@ class FightPlayer {
     if (hv.power > 0) { c.save(); c.globalAlpha = (.45 + .2 * Math.sin(now / 90)) * hv.power; const g = c.createRadialGradient(hv.x, this.chest(hv), 10, hv.x, this.chest(hv), 90); g.addColorStop(0, 'rgba(255,185,148,.5)'); g.addColorStop(1, 'rgba(255,185,148,0)'); c.fillStyle = g; c.beginPath(); c.arc(hv.x, this.chest(hv), 90, 0, TAU); c.fill(); c.restore(); }
     const order = Object.values(this.v).sort((a, b) => (b.pose.rot ? 1 : 0) - (a.pose.rot ? 1 : 0) || a.y - b.y);
     for (const v of order) {
+      if (v.boss && v.alpha > .9) this.drawBossAura(c, v, now);
       if (v.glow > 0) { const g = c.createRadialGradient(v.x, this.chest(v), 5, v.x, this.chest(v), 70); g.addColorStop(0, `rgba(120,255,160,${.55 * v.glow})`); g.addColorStop(1, 'rgba(120,255,160,0)'); c.fillStyle = g; c.fillRect(v.x - 80, v.y - 160, 160, 190); }
       if (v.flash > 0) this.drawFlashed(c, v, now); else drawFighter(c, v, now);
     }
@@ -2528,6 +2567,7 @@ class FightPlayer {
     if (this.qte && !this.qte.done) this.drawQte(c, now);
     this.drawTexts(c, dt);
     this.drawCallout(c);
+    this.drawDanger(c, now, cw, ch);
     if (this.flashes.length) {
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
       for (const f of this.flashes.slice()) {
@@ -2599,6 +2639,61 @@ class FightPlayer {
     chips(this.v.L, hl); if (this.v.R) chips(this.v.R, rl);
   }
   /* Gros titre centré (coup parfait, parade, technique) : impossible à rater */
+  /* Rayons de lumière depuis la source du décor (halo derrière le monument), lents et additifs */
+  drawShafts(c, now, wings) {
+    const T = this.tier, ox = [0, ...wings.map(k => k * AW)];
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const dx of ox) for (let i = 0; i < 5; i++) {
+      const a0 = 1.78 + i * .26 + Math.sin(now / 6100 + i * 1.7) * .05, wd = .035 + (i % 3) * .02, L = 430, sx = 270 + dx, sy = 40;
+      c.globalAlpha = Math.max(0, .1 + .05 * Math.sin(now / 2600 + i * 2.1));
+      const g = c.createLinearGradient(sx, sy, sx + Math.cos(a0) * L, sy + Math.sin(a0) * L);
+      g.addColorStop(0, T.glow); g.addColorStop(.55, T.glow + '55'); g.addColorStop(1, T.glow + '00');
+      c.fillStyle = g; c.beginPath(); c.moveTo(sx, sy);
+      c.lineTo(sx + Math.cos(a0 - wd) * L, sy + Math.sin(a0 - wd) * L); c.lineTo(sx + Math.cos(a0 + wd) * L, sy + Math.sin(a0 + wd) * L);
+      c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+  /* Brume au ras du sol, qui dérive lentement derrière les combattants */
+  drawMist(c, now, xl, xr) {
+    const T = this.tier, span = xr - xl + 400;
+    c.save();
+    for (let i = 0; i < 5; i++) {
+      const x = xl - 200 + ((i * 173 + now * (.006 + i * .002)) % span), y = GROUND - 14 + (i % 3) * 9, rx = 140 + (i % 2) * 60;
+      const g = c.createRadialGradient(x, y, 4, x, y, rx);
+      g.addColorStop(0, T.sky[2] + '2e'); g.addColorStop(1, T.sky[2] + '00');
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, rx, 22, 0, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+  /* Boss : lueur pulsée sous ses pieds et braises qui montent, à la couleur des fissures du palier */
+  drawBossAura(c, v, now) {
+    const T = this.tier, r = (v.sprite ? v.sprite.body + 70 : 80) * v.scale, p = .75 + .25 * Math.sin(now / 420);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 * p;
+    const g = c.createRadialGradient(v.x, v.y, 4, v.x, v.y, r);
+    g.addColorStop(0, T.crack + 'cc'); g.addColorStop(.5, T.crack + '33'); g.addColorStop(1, T.crack + '00');
+    c.fillStyle = g; c.beginPath(); c.ellipse(v.x, v.y, r, r * .28, 0, 0, TAU); c.fill(); c.restore();
+    if (!this.skipped && this.udt && Math.random() < .3) {
+      const w = (v.sprite ? v.sprite.body + 30 : 50) * v.scale;
+      this.fx.push({ kind: 'spark', x: v.x + (Math.random() - .5) * w * 2, y: v.y - Math.random() * 20, vx: (Math.random() - .5) * .02, vy: -.04 - Math.random() * .05, life: 0, max: 700 + Math.random() * 500, col: Math.random() < .6 ? T.crack : T.accent, s: 1.2 + Math.random() * 1.8, rot: 0 });
+    }
+  }
+  /* PV du héros sous 30 % : bords de l'écran qui battent en rouge, battement de cœur, musique étouffée */
+  drawDanger(c, now, cw, ch) {
+    const U = this.F && this.F.U && this.F.U.L, hp = this.hpNow && this.hpNow.L != null ? this.hpNow.L : U && U.hp;
+    const r = U && hp != null ? hp / U.st.maxHp : 1, on = r > 0 && r < .3 && !this.skipped && !this.ended;
+    this.danger = clamp((this.danger || 0) + (on ? .04 : -.06), 0, 1);
+    if (on !== !!this._dangerOn) { this._dangerOn = on; Music.danger(on); }
+    if (this.danger <= 0) return;
+    const beat = (now % 900) / 900, pulse = Math.max(Math.exp(-beat * 9), .6 * Math.exp(-Math.max(0, beat - .18) * 9) * (beat > .18 ? 1 : 0));
+    if (on && beat < this._lastBeat) Sfx.play('heart');
+    this._lastBeat = beat;
+    const k = this.danger * (.5 + .4 * pulse) * (1 - r / .3 * .4);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    const g = c.createRadialGradient(cw / 2, ch * .45, Math.min(cw, ch) * .32, cw / 2, ch * .45, Math.max(cw, ch) * .75);
+    g.addColorStop(0, 'rgba(180,10,24,0)'); g.addColorStop(1, `rgba(180,10,24,${k.toFixed(3)})`);
+    c.fillStyle = g; c.fillRect(0, 0, cw, ch); c.restore();
+  }
   drawCallout(c) {
     const o = this.callout; if (!o) return;
     o.life += this.udt; const k = o.life / o.max;
@@ -2773,7 +2868,13 @@ class FightPlayer {
     oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = 'source-atop'; oc.fillStyle = `rgba(255,255,255,${v.flash * .85})`; oc.fillRect(0, 0, o.width, o.height); oc.globalCompositeOperation = 'source-over';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(o, 0, 0); c.restore();
   }
-  setHp(hp) { if (hp) this.o.onHp && this.o.onHp(hp); }
+  setHp(hp) {
+    if (!hp) return;
+    this.hpNow = hp; this.o.onHp && this.o.onHp(hp);
+    // boss sous la moitié de ses PV : la musique passe à la couche intense (à la prochaine mesure)
+    const R = this.F && this.F.U && this.F.U.R;
+    if (this.o.enemy.boss && R && hp.R != null && !this._bossHalf && hp.R > 0 && hp.R < R.st.maxHp * .5) { this._bossHalf = true; Music.intensity(1); }
+  }
   log(t, side) { this.o.onLog && this.o.onLog(t, side); }
   sync() { this.o.onRage && this.o.onRage(this.F); }
 
@@ -2833,9 +2934,14 @@ class FightPlayer {
   /* ----- Boucle de combat interactive ----- */
   async run() {
     const F = this.F;
-    if (this.o.enemy.boss) { this.shake(5); Sfx.play('ko'); }
+    if (this.o.enemy.boss) {
+      // entrée du boss : colonne de lumière, onde, titre du gardien du palier
+      const R = this.v.R, col = this.tier.accent;
+      this.shake(7); Sfx.play('boss'); this.pillar(R, col); this.ring(R, col); setTimeout(() => this.ring(R, '#ffffff'), 120); this.flash(col, .2, 520); this.punch(R, .05);
+      this.call((this.o.enemy.title || 'Boss').toUpperCase(), `${this.o.enemy.name} · gardien de l'étage ${this.o.floor}`, col, 1900);
+    }
     this.sync();
-    await this.wait(this.o.enemy.boss ? 1100 : 800);
+    await this.wait(this.o.enemy.boss ? 1700 : 800);
     let guard = 0;
     while (!F.over && guard++ < 6000) {
       if (this.skipped) { F.runAuto(); break; }
@@ -2996,6 +3102,7 @@ class FightPlayer {
     await this.wait(80);
   }
   async playEnd(W) {
+    this.ended = true;
     const Lz = W === 'L' ? 'R' : 'L';
     const lv = this.v[Lz];
     setPose(lv, 'ko', 7); lv.expr = 'ko'; lv.stun = 0;
@@ -3024,6 +3131,7 @@ class FightPlayer {
     for (const w of this.waits) w.res(); this.waits = [];
   }
   finalize() {
+    this.ended = true; if (this._dangerOn) { this._dangerOn = false; Music.danger(false); }
     const hp = this.F.snap(), W = this.F.winner;
     this.setHp(hp);
     for (const id in this.v) {
@@ -3032,27 +3140,38 @@ class FightPlayer {
       if (dead) { setPose(v, 'ko', 50); v.expr = 'ko'; } else if (id[0] === W) { setPose(v, 'victory', 50); v.expr = 'grin'; } else setPose(v, 'idle', 50);
     }
   }
-  destroy() { this.alive = false; if (this.qte) this.endQte(false); }
+  destroy() { this.alive = false; if (this.qte) this.endQte(false); if (this._dangerOn) { this._dangerOn = false; Music.danger(false); } }
 }
 /* ---------- Audio : synthé minimal, zéro fichier ---------- */
 const Sfx = {
   ctx: null, on: true,
   init() { if (this.ctx) return; try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.on = false; } },
+  pv: 1, vv: 1,
+  /* Sortie commune des bruitages et de la musique : limiteur doux (marge, pas de saturation quand tout se cumule) */
+  get out() {
+    const a = this.ctx; if (!a) return null;
+    if (!this._out) { const l = a.createDynamicsCompressor(); l.threshold.value = -8; l.knee.value = 6; l.ratio.value = 12; l.attack.value = .003; l.release.value = .25; l.connect(a.destination); this._out = l; }
+    return this._out;
+  },
   _noise(dur, freq, q, vol, sweep) {
     const a = this.ctx, n = a.createBufferSource(), b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, a.currentTime + dur);
-    const g = a.createGain(); g.gain.value = vol; n.connect(f); f.connect(g); g.connect(a.destination); n.start();
+    n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq * this.pv; f.Q.value = q;
+    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep * this.pv, a.currentTime + dur);
+    const g = a.createGain(); g.gain.value = vol * this.vv; n.connect(f); f.connect(g); g.connect(this.out); n.start();
   },
   _tone(freq, dur, type, vol, slide, delay) {
     const a = this.ctx, o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + (delay || 0);
-    o.type = type; o.frequency.setValueAtTime(freq, t0); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
-    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
-    o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0 + dur);
+    o.type = type; o.frequency.setValueAtTime(freq * this.pv, t0); if (slide) o.frequency.exponentialRampToValueAtTime(slide * this.pv, t0 + dur);
+    g.gain.setValueAtTime(vol * this.vv, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
+    o.connect(g); g.connect(this.out); o.start(t0); o.stop(t0 + dur);
   },
   play(name) {
     if (!this.on || !this.ctx) return;
+    // bruitages répétés (coups, parades, esquives) : légère variation de hauteur et de volume à chaque fois
+    const vary = name === 'swoosh' || name === 'hit' || name === 'crit' || name === 'block' || name === 'dodge';
+    this.pv = vary ? 1 + (Math.random() - .5) * .1 : 1; this.vv = vary ? .85 + Math.random() * .3 : 1;
+    if (name === 'boss') Music.duck(.3, 1400); else if (name === 'death') Music.duck(.4, 1800);
     try {
       if (name === 'swoosh') this._noise(.14, 900, 1.2, .35, 3000);
       else if (name === 'hit') { this._noise(.12, 400, .8, .9); this._tone(140, .14, 'sine', .5, 60); }
@@ -3069,6 +3188,8 @@ const Sfx = {
       else if (name === 'good') this._tone(880, .12, 'triangle', .1);
       else if (name === 'miss') this._tone(220, .14, 'sine', .08, 160);
       else if (name === 'ability') { this._tone(160, .35, 'sawtooth', .1, 640); this._noise(.3, 1200, .8, .4, 300); }
+      else if (name === 'heart') { this._tone(62, .16, 'sine', .32, 40); this._tone(58, .14, 'sine', .22, 38, .16); }
+      else if (name === 'boss') { this._tone(55, 1.2, 'sawtooth', .09, 41); this._tone(82, 1.1, 'sine', .3, 41); this._noise(.9, 160, .5, .7, 60); [220, 233, 311].forEach((f, i) => this._tone(f, .9, 'triangle', .05, f * .98, .12 + i * .05)); }
       else if (name === 'guard') { this._tone(520, .3, 'sine', .14, 780); this._tone(780, .3, 'triangle', .06, 1040, .05); }
     } catch (e) { /* audio non critique */ }
   },
@@ -3076,80 +3197,151 @@ const Sfx = {
 
 /* ---- 75-music.js ---- */
 /* ===== MUSIQUE : séquenceur WebAudio procédural (aucun fichier, aucun droit d'auteur) =====
-   Deux boucles : 'menu' (calme, do majeur) et 'fight' (rythmée, la mineur). Fondu enchaîné entre les deux. */
+   Trois morceaux de 8 mesures en deux parties (A puis B) : 'menu' (calme, do majeur), 'fight' (rythmé, la mineur)
+   et 'boss' (ré mineur harmonique, plus lourd). Chaque palier de la tour transpose le morceau et en change le tempo
+   et le timbre du thème : la musique évolue en montant. Musique adaptative :
+   - couche d'intensité (doubles croches, basse doublée) quand le boss passe sous la moitié de ses PV, ajoutée sur une barre de mesure ;
+   - musique étouffée (filtre passe-bas) quand le héros est en danger ;
+   - musique baissée sous les gros bruitages (entrée du boss, chute) via un bus dédié, qui ne touche pas au réglage du joueur.
+   Graphe : voix -> bus du morceau (fondu) -> filtre danger -> bus « duck » -> maître -> limiteur commun (Sfx.out). */
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
 const _ = null;
 const TRACKS = {
   menu: {
-    bpm: 96, swing: .08, vol: .55,
-    chords: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
-    bass: [48, 45, 41, 43], bassSteps: [0, 6, 8, 14],
+    bpm: 92, bpmStep: 1, swing: .08, vol: .55,
+    chords: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62], [57, 60, 64], [52, 55, 59], [53, 57, 60], [55, 59, 62]],
+    bass: [48, 45, 41, 43, 45, 40, 41, 43], bassSteps: [0, 6, 8, 14],
     lead: [
       76, _, _, 79, _, _, 81, _, 79, _, 76, _, 74, _, _, _,
       72, _, _, 76, _, _, 74, _, 72, _, 69, _, 72, _, _, _,
       69, _, 72, _, 74, _, 76, _, 77, _, 76, _, 74, _, _, _,
       74, _, _, 76, _, _, 79, _, 81, _, 79, _, 76, _, 74, _,
+      72, _, _, 76, _, _, 77, _, 76, _, 72, _, 69, _, _, _,
+      71, _, _, 74, _, _, 76, _, 79, _, 76, _, 74, _, 71, _,
+      69, _, 72, _, 77, _, _, 76, _, 74, _, 72, _, _, 74, _,
+      74, _, _, _, 79, _, _, _, 77, _, 76, _, 74, _, _, _,
     ],
-    kick: [0, 8], snare: [], hat: [2, 6, 10, 14], leadWave: 'triangle', leadVol: .09, leadDecay: .32,
+    kick: [0, 8], snare: [], hat: [2, 6, 10, 14], leadVol: .09, leadDecay: .32, cutoff: 2600, echo: .3,
+    waves: ['triangle', 'triangle', 'sine', 'triangle', 'sine', 'triangle', 'triangle', 'sine', 'triangle', 'triangle'],
   },
   fight: {
-    bpm: 142, swing: 0, vol: .5,
-    chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
-    bass: [45, 41, 48, 43], bassSteps: [0, 2, 4, 6, 8, 10, 12, 14], bassOct: true,
+    bpm: 138, bpmStep: 1.6, swing: 0, vol: .5,
+    chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62], [53, 57, 60], [55, 59, 62], [52, 55, 59], [57, 60, 64]],
+    bass: [45, 41, 48, 43, 41, 43, 40, 45], bassSteps: [0, 2, 4, 6, 8, 10, 12, 14], bassOct: true,
     lead: [
       81, _, 76, _, 72, _, 76, _, 81, _, 84, _, 83, _, 81, _,
       77, _, 72, _, 69, _, 72, _, 77, _, 81, _, 79, _, 77, _,
       79, _, 76, _, 72, _, 76, _, 79, _, 84, _, 83, _, 79, _,
       79, _, 74, _, 71, _, 74, _, 79, _, 83, _, 86, _, 83, _,
+      77, _, _, 81, _, _, 84, _, 81, _, 77, _, 72, _, 77, _,
+      79, _, _, 83, _, _, 86, _, 83, _, 79, _, 74, _, 79, _,
+      76, _, 79, _, 83, _, 79, _, 76, _, 71, _, 76, _, 79, _,
+      81, _, _, _, 76, _, _, _, 72, _, _, _, 69, _, _, _,
     ],
-    kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], leadWave: 'square', leadVol: .045, leadDecay: .14,
+    kick: [0, 4, 8, 12], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], leadVol: .045, leadDecay: .14, cutoff: 2400, echo: .22,
+    waves: ['square', 'square', 'sawtooth', 'square', 'triangle', 'sawtooth', 'square', 'sawtooth', 'triangle', 'square'],
+  },
+  boss: {
+    bpm: 148, bpmStep: 1.2, swing: 0, vol: .55,
+    chords: [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52], [50, 53, 57], [43, 46, 50], [46, 50, 53], [45, 49, 52]],
+    bass: [50, 46, 43, 45, 50, 43, 46, 45], bassSteps: [0, 2, 3, 6, 8, 10, 11, 14], bassOct: true,
+    lead: [
+      74, _, 77, _, 81, _, 77, _, 74, _, 77, _, 81, _, 82, _,
+      82, _, 77, _, 74, _, 77, _, 82, _, 81, _, 77, _, 74, _,
+      79, _, 74, _, 70, _, 74, _, 79, _, 82, _, 81, _, 79, _,
+      81, _, _, _, 73, _, 76, _, 81, _, _, _, 85, _, _, _,
+      86, _, _, 84, _, _, 81, _, _, _, 77, _, 81, _, _, _,
+      82, _, _, 81, _, _, 79, _, _, _, 74, _, 79, _, _, _,
+      77, _, _, 79, _, _, 81, _, 82, _, 81, _, 77, _, 74, _,
+      73, _, 76, _, 79, _, 82, _, 81, _, _, _, _, _, _, _,
+    ],
+    kick: [0, 4, 8, 10, 12], snare: [4, 12], hat: [2, 6, 10, 14], tom: [8, 10, 12, 14], leadVol: .042, leadDecay: .16, cutoff: 2000, echo: .25,
+    waves: ['sawtooth', 'square', 'sawtooth', 'sawtooth', 'square', 'sawtooth', 'sawtooth', 'square', 'sawtooth', 'sawtooth'],
   },
 };
+// transposition (demi-tons) de chaque palier : chaque monde a sa tonalité
+const TIER_KEY = [0, -2, 3, -3, 2, -5, 1, -1, 4, 5];
 
 const Music = {
-  on: true, want: null, cur: null, bus: null, master: null, step: 0, next: 0, timer: null,
+  on: true, want: null, wantV: 0, cur: null, curV: 0, bus: null, master: null, step: 0, next: 0, timer: null,
+  level: 0, wantLevel: 0, isDanger: false,
   get ctx() { return Sfx.ctx; },
   /* À appeler sur chaque geste utilisateur : crée/relance l'audio si besoin */
   wake() {
     Sfx.init();
     const a = this.ctx; if (!a) return;
     if (a.state === 'suspended') a.resume().catch(() => {});
-    if (!this.master) { this.master = a.createGain(); this.master.gain.value = .32; this.master.connect(a.destination); }
+    if (!this.master) {
+      this.master = a.createGain(); this.master.gain.value = .32; this.master.connect(Sfx.out);
+      this.duckBus = a.createGain(); this.duckBus.connect(this.master);
+      this.filter = a.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 18000; this.filter.Q.value = .7; this.filter.connect(this.duckBus);
+      // écho (croche pointée) en envoi : donne de l'espace au thème sans brouiller le rythme
+      this.delay = a.createDelay(1); this.fb = a.createGain(); this.fb.gain.value = .3; const damp = a.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 2200;
+      this.wet = a.createGain(); this.wet.gain.value = .22;
+      this.delay.connect(damp); damp.connect(this.fb); this.fb.connect(this.delay); damp.connect(this.wet); this.wet.connect(this.filter);
+    }
     if (!this.timer) this.timer = setInterval(() => this.tick(), 25);
     this.apply();
   },
-  set(name) { this.want = name; this.apply(); },
+  set(name, variant) { this.want = name; this.wantV = variant || 0; if (name !== this.cur) this.wantLevel = 0; this.apply(); },
   setOn(v) { this.on = v; this.apply(); },
+  /* Couche d'intensité (0 ou 1), prise en compte à la prochaine barre de mesure */
+  intensity(n) { this.wantLevel = n ? 1 : 0; },
+  /* Héros en danger : la musique s'étouffe (passe-bas), elle revient quand il s'en sort */
+  danger(on) {
+    this.isDanger = !!on; const a = this.ctx; if (!a || !this.filter) return;
+    const t = a.currentTime, f = this.filter.frequency;
+    f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? 700 : 18000, t + (on ? .5 : .9));
+  },
+  /* Baisse la musique sous un gros bruitage, puis la remonte */
+  duck(to, ms) {
+    const a = this.ctx; if (!a || !this.duckBus) return;
+    const t = a.currentTime, g = this.duckBus.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + .06); g.setValueAtTime(to, t + ms / 1000 * .5); g.linearRampToValueAtTime(1, t + ms / 1000);
+  },
   apply() {
     const a = this.ctx; if (!a || !this.master) return;
     const target = this.on ? this.want : null;
-    if (target === this.cur) return;
+    if (target === this.cur && (!target || this.wantV === this.curV)) return;
     const t = a.currentTime;
     if (this.bus) { const old = this.bus; old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t); old.gain.linearRampToValueAtTime(0, t + .6); setTimeout(() => { try { old.disconnect(); } catch (e) { } }, 900); }
-    this.cur = target; this.bus = null;
+    this.cur = target; this.curV = this.wantV; this.bus = null; this.level = 0;
+    if (this.isDanger) this.danger(false);
     if (!target) return;
-    const bus = a.createGain(); bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(TRACKS[target].vol, t + .8);
-    bus.connect(this.master); this.bus = bus;
+    const T = TRACKS[target];
+    const bus = a.createGain(); bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(T.vol, t + .8);
+    bus.connect(this.filter); this.bus = bus;
+    this.send = a.createGain(); this.send.gain.value = T.echo; this.send.connect(this.delay); bus.connect(this.send);
     this.step = 0; this.next = t + .05;
   },
   tick() {
     const a = this.ctx; if (!a || !this.bus || !this.cur) return;
-    const T = TRACKS[this.cur], dur = 60 / T.bpm / 4;
+    const T = TRACKS[this.cur], v = this.curV || 0, bpm = T.bpm + v * T.bpmStep, dur = 60 / bpm / 4;
+    if (this.delay) this.delay.delayTime.setTargetAtTime(dur * 3, a.currentTime, .05);
     while (this.next < a.currentTime + .15) {
+      if (this.step % 16 === 0) this.level = this.wantLevel; // les couches entrent et sortent sur la barre de mesure
       const sw = (this.step % 2) ? dur * T.swing : 0;
-      this.play(T, this.step, this.next + sw, dur);
-      this.next += dur; this.step = (this.step + 1) % 64;
+      this.play(T, this.step, this.next + sw, dur, TIER_KEY[v % TIER_KEY.length], T.waves[v % T.waves.length]);
+      this.next += dur; this.step = (this.step + 1) % T.lead.length;
     }
   },
-  play(T, step, t, dur) {
-    const bar = Math.floor(step / 16), s = step % 16, out = this.bus;
-    if (s === 0) for (const m of T.chords[bar]) this.voice(out, 'triangle', midiHz(m), t, dur * 15, .028, .2, 1.2);
+  play(T, step, t, dur, tr, wave) {
+    const bar = Math.floor(step / 16), s = step % 16, out = this.bus, hi = this.level > 0, nb = T.chords.length;
+    const ch = T.chords[bar % nb], root = T.bass[bar % nb] + tr;
+    if (s === 0) for (const m of ch) this.voice(out, 'triangle', midiHz(m + tr), t, dur * 15, .028, .2, 1.2);
+    // partie B : nappe tenue une octave au-dessus, pour que le morceau respire
+    if (s === 0 && bar >= nb / 2) this.voice(out, 'sine', midiHz(ch[2] + tr + 12), t, dur * 15, .014, .4, 1);
     const bi = T.bassSteps.indexOf(s);
-    if (bi >= 0) { const m = T.bass[bar] + (T.bassOct && bi % 2 ? 12 : 0) - 12; this.voice(out, T.bassOct ? 'sawtooth' : 'triangle', midiHz(m), t, dur * 1.6, T.bassOct ? .07 : .12, .005, .12, 600); }
-    const n = T.lead[step]; if (n) this.voice(out, T.leadWave, midiHz(n), t, dur * 1.5, T.leadVol, .005, T.leadDecay, 2400);
+    if (bi >= 0 || (hi && T.bassOct && s % 2 === 1)) { const m = root + (T.bassOct && (bi % 2 || bi < 0) ? 12 : 0) - 12; this.voice(out, T.bassOct ? 'sawtooth' : 'triangle', midiHz(m), t, dur * 1.6, T.bassOct ? .07 : .12, .005, .12, 600); }
+    const n = T.lead[step];
+    if (n) {
+      this.voice(out, wave, midiHz(n + tr), t, dur * 1.5, T.leadVol, .005, T.leadDecay, T.cutoff);
+      if (hi) this.voice(out, wave, midiHz(n + tr - 12), t, dur * 1.5, T.leadVol * .6, .005, T.leadDecay, T.cutoff * .7);
+    }
     if (T.kick.includes(s)) this.kick(out, t);
     if (T.snare.includes(s)) this.noise(out, t, .12, 1800, 'bandpass', .22);
-    if (T.hat.includes(s)) this.noise(out, t, .035, 7000, 'highpass', .06);
+    if (T.hat.includes(s) || (hi && s % 2 === 1)) this.noise(out, t, .035, 7000, 'highpass', hi && !T.hat.includes(s) ? .035 : .06);
+    if (T.tom && bar % 4 === 3 && T.tom.includes(s)) this.tom(out, t, 150 - T.tom.indexOf(s) * 18);
   },
   voice(out, type, f, t, len, vol, att, rel, cutoff) {
     const a = this.ctx, o = a.createOscillator(), g = a.createGain();
@@ -3164,6 +3356,12 @@ const Music = {
     o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .12);
     g.gain.setValueAtTime(.45, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + .18);
+  },
+  tom(out, t, f) {
+    const a = this.ctx, o = a.createOscillator(), g = a.createGain();
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .55, t + .2);
+    g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .24);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + .26);
   },
   _nb: null,
   noise(out, t, len, freq, type, vol) {
@@ -3540,8 +3738,9 @@ function render() {
   const app = document.getElementById('app');
   const prev = app.querySelector('.scroll'), key = scrollKey(), keep = prev && key === _scrollKey ? prev.scrollTop : 0;
   app.innerHTML = '';
-  Music.set('menu');
-  setBackdrop(S ? (S.run ? S.run.floor : Math.max(...S.portals)) : 1);
+  const bdFloor = S ? (S.run ? S.run.floor : Math.max(...S.portals)) : 1;
+  Music.set('menu', tierIdx(bdFloor));
+  setBackdrop(bdFloor);
   if (!S) { renderCreate(app); return; }
   const body = tab === 'tour' ? tabTour() : tab === 'heros' ? tabHero() : tabBag();
   app.append(renderTop(), body, renderNav());
@@ -3844,7 +4043,7 @@ function floorHint(f) {
 const CYAN_TECH = ['bouclier', 'soin'];
 function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const app = document.getElementById('app');
-  Music.set('fight');
+  Music.set(en.boss ? 'boss' : 'fight', tierIdx(floor));
   const U = F.info(), bars = {};
   const hpb = () => h('div', { class: 'hpb' }, h('i', { class: 'trail' }), h('i', { class: 'fill' }), h('span', { class: 'num' }));
   const setHpb = (b, cur, max) => { const p = clamp(cur / max, 0, 1) * 100 + '%'; b.children[0].style.width = p; b.children[1].style.width = p; b.children[2].textContent = `${fmt(Math.max(0, cur))} / ${fmt(max)}`; };

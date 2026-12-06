@@ -2,6 +2,34 @@
 
 Règle : chaque version livrée part en même temps sur la page de test Claude (artefact) et sur GitHub : push sur `main` et `release` (GitHub Pages), plus un tag git `vX.Y.Z`. Chaque version incrémente `GAME_VERSION` (src/00-core.js) et ajoute une entrée ici.
 
+## 0.10.0 — release publique (2026-12-06)
+Rendu visuel et musique : personnages, décors, signes visuels et musique adaptative (audit avec les skills game-visual-qa et audio-design).
+
+Personnages
+- Style unifié : les 4 adversaires en pixel art (Chevalier de fer, Mage d'os, Ombre, Roi épineux) ne sont plus tirés, ils juraient avec les personnages peints. Leurs atlases restent dans les données
+- Un boss par palier, choisi pour son décor (Champignon géant dans les Serres, Roi gélatine dans les Bas-Fonds, MechBot à l'Observatoire…) ; les petites créatures sont agrandies quand elles gardent un palier
+- Éclairage des personnages peints, comme celui des personnages dessinés : lumière du ciel en haut, ombre près du sol, liseré de contre-jour à la couleur du palier, venant toujours de la même direction que la source de lumière du décor. Les adversaires sombres se détachent mieux du fond
+
+Décors
+- Rayons de lumière animés depuis le halo derrière le monument de chaque palier
+- Brume qui dérive au ras du sol, derrière les combattants
+
+Signes et retours visuels
+- Entrée du boss : colonne de lumière, onde, flash et titre du gardien (« JARDINIER POURPRE · Balok · gardien de l'étage 50 »), son grave dédié
+- Boss : lueur pulsée sous ses pieds et braises qui montent, à la couleur du palier
+- Héros sous 30 % de PV : les bords de l'écran battent en rouge au rythme d'un battement de cœur (audible), la musique s'étouffe
+
+Musique
+- Trois morceaux de 8 mesures en deux parties (A puis B, avec nappe sur la partie B) : menu, combat, et nouveau thème de boss (ré mineur harmonique, toms en fin de phrase)
+- Chaque palier a sa tonalité, son tempo et son timbre : la musique évolue en montant
+- Couche intense (doubles croches, basse et thème doublés) quand le boss passe sous la moitié de ses PV, ajoutée sur une barre de mesure
+- Écho (croche pointée) sur le thème pour donner de l'espace
+- Musique baissée sous les gros bruitages (entrée du boss, chute) sur un bus dédié, sans toucher au réglage du joueur
+- Bruitages répétés (coups, critiques, parades, esquives) légèrement variés en hauteur et en volume à chaque fois
+- Bruitages et musique passent par un limiteur commun : plus de saturation quand tout se cumule
+
+Mesuré : dessin d'une image de combat sous 1 ms en 1280 × 800, aucune erreur console (téléphone, tablette, grand écran testés dans l'aperçu).
+
 ## 0.9.2 — release publique (2026-12-06)
 Combats de durée stable, sommet de la tour très dur mais atteignable.
 - Les PV montaient plus vite que les dégâts : en fin de tour un combat demandait 30 à 44 coups (1 à 1 min 40). Désormais tous les coups d'un combat (héros, adversaire, familiers, balayage) sont multipliés selon l'étage (`DMG_SCALE` dans src/50-combat.js : x1 jusqu'à l'étage 18, puis +1,8 % par étage, plafond x4). Le rapport de forces et l'usure du run ne changent pas, seule la durée raccourcit

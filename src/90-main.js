@@ -202,8 +202,9 @@ function render() {
   const app = document.getElementById('app');
   const prev = app.querySelector('.scroll'), key = scrollKey(), keep = prev && key === _scrollKey ? prev.scrollTop : 0;
   app.innerHTML = '';
-  Music.set('menu');
-  setBackdrop(S ? (S.run ? S.run.floor : Math.max(...S.portals)) : 1);
+  const bdFloor = S ? (S.run ? S.run.floor : Math.max(...S.portals)) : 1;
+  Music.set('menu', tierIdx(bdFloor));
+  setBackdrop(bdFloor);
   if (!S) { renderCreate(app); return; }
   const body = tab === 'tour' ? tabTour() : tab === 'heros' ? tabHero() : tabBag();
   app.append(renderTop(), body, renderNav());
@@ -506,7 +507,7 @@ function floorHint(f) {
 const CYAN_TECH = ['bouclier', 'soin'];
 function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const app = document.getElementById('app');
-  Music.set('fight');
+  Music.set(en.boss ? 'boss' : 'fight', tierIdx(floor));
   const U = F.info(), bars = {};
   const hpb = () => h('div', { class: 'hpb' }, h('i', { class: 'trail' }), h('i', { class: 'fill' }), h('span', { class: 'num' }));
   const setHpb = (b, cur, max) => { const p = clamp(cur / max, 0, 1) * 100 + '%'; b.children[0].style.width = p; b.children[1].style.width = p; b.children[2].textContent = `${fmt(Math.max(0, cur))} / ${fmt(max)}`; };

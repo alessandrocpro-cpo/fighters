@@ -537,9 +537,42 @@ function drawSpriteFighter(c, v) {
   const cl = S.clips[v.anim] || S.clips.idle;
   let i = Math.floor((v.animT || 0) / cl.ms); i = cl.loop ? i % cl.f.length : Math.min(i, cl.f.length - 1);
   const n = cl.f[i], sx = (n % S.cols) * S.fw, sy = Math.floor(n / S.cols) * S.fh;
-  c.save(); c.translate(v.x, v.y + (v.anim === 'dodge' ? p.bodyY * .6 : 0)); c.scale(k * v.face * fx, k * fy); c.globalAlpha *= v.alpha;
-  if (S.pixel) c.imageSmoothingEnabled = false;
-  c.drawImage(img, sx, sy, S.fw, S.fh, -S.px, -S.py, S.fw, S.fh);
+  const kx = k * fx, ky = k * fy, yo = v.anim === 'dodge' ? p.bodyY * .6 : 0;
+  /* Éclairage de l'arène, comme pour les personnages dessinés : lumière du ciel en haut, ombre près du sol,
+     liseré de contre-jour à la couleur du palier. Les personnages peints s'intègrent au décor et se détachent
+     des fonds sombres. Rendu dans un calque hors écran, à la résolution de l'écran. */
+  const m = c.getTransform(), Sc = Math.hypot(m.a, m.b) || 1;
+  const bx0 = v.x - (v.face > 0 ? S.px : S.fw - S.px) * kx - 4, by0 = v.y + yo - S.py * ky - 4;
+  const W = Math.ceil((S.fw * kx + 8) * Sc), H = Math.ceil((S.fh * ky + 8) * Sc);
+  if (W < 2 || H < 2 || W > 4096 || H > 4096) return;
+  if (_litA.width < W || _litA.height < H) { _litA.width = _litB.width = Math.max(_litA.width, W); _litA.height = _litB.height = Math.max(_litA.height, H); }
+  const a = _litA.getContext('2d');
+  a.setTransform(1, 0, 0, 1, 0, 0); a.globalAlpha = 1; a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, W, H);
+  a.setTransform(Sc, 0, 0, Sc, -bx0 * Sc, -by0 * Sc); a.translate(v.x, v.y + yo); a.scale(kx * v.face, ky);
+  a.imageSmoothingEnabled = !S.pixel;
+  a.drawImage(img, sx, sy, S.fw, S.fh, -S.px, -S.py, S.fw, S.fh);
+  a.imageSmoothingEnabled = true;
+  a.setTransform(1, 0, 0, 1, 0, 0);
+  a.globalCompositeOperation = 'source-atop';
+  const gy = (v.y - by0) * Sc, top = gy - S.H * ky * Sc;
+  const g = a.createLinearGradient(0, top, 0, gy);
+  g.addColorStop(0, 'rgba(255,238,214,.14)'); g.addColorStop(.45, 'rgba(255,238,214,0)'); g.addColorStop(.8, 'rgba(24,12,40,.08)'); g.addColorStop(1, 'rgba(24,12,40,.38)');
+  a.fillStyle = g; a.fillRect(0, 0, W, H);
+  if (RIM && !ko) {
+    const b = _litB.getContext('2d');
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, W, H);
+    // liseré du côté de la source de lumière du décor (haut, légèrement à droite), le même pour tous :
+    // silhouette teinte, moins la même silhouette décalée vers le bas-gauche
+    const d = 2.4 * Sc;
+    b.drawImage(_litA, 0, 0, W, H, 0, 0, W, H);
+    b.globalCompositeOperation = 'source-in'; b.fillStyle = RIM; b.fillRect(0, 0, W, H);
+    b.globalCompositeOperation = 'destination-out'; b.drawImage(_litA, 0, 0, W, H, -d * .6, d, W, H);
+    b.globalCompositeOperation = 'source-over';
+    a.globalCompositeOperation = 'source-atop'; a.globalAlpha = .85; a.drawImage(_litB, 0, 0, W, H, 0, 0, W, H); a.globalAlpha = 1;
+  }
+  a.globalCompositeOperation = 'source-over';
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha *= v.alpha;
+  c.drawImage(_litA, 0, 0, W, H, m.a * bx0 + m.c * by0 + m.e, m.b * bx0 + m.d * by0 + m.f, W, H);
   c.restore();
 }
 /* Cadrage portrait (tête) d'un personnage peint */
@@ -549,13 +582,16 @@ function spritePortrait(v) {
 }
 
 /* ---------- Ennemis peints : type selon l'origine (boss : grandes créatures), puis déclinaison ---------- */
+/* Les atlases en pixel art (knight, necro, rogue, slimeking) restent dans les données mais ne sont plus tirés :
+   ils juraient avec les personnages peints. Boss : une grande créature par palier, choisie pour son décor. */
 const ENEMY_POOL = {
-  brute: ['goblin', 'mushroom', 'knight', 'golem', 'swordsman'],
-  lame: ['rogue', 'samurai', 'goblin', 'slime', 'swordsman'],
-  colosse: ['golem', 'knight', 'mushroom', 'slime'],
-  tempete: ['necro', 'slime', 'rogue', 'samurai', 'mech'],
+  brute: ['goblin', 'mushroom', 'golem', 'swordsman', 'mech'],
+  lame: ['samurai', 'goblin', 'slime', 'swordsman', 'mech'],
+  colosse: ['golem', 'mushroom', 'slime', 'mech'],
+  tempete: ['slime', 'samurai', 'mech', 'goblin', 'swordsman'],
 };
-const BOSS_POOL = ['slimeboss', 'golem', 'slimeking', 'necro', 'knight', 'mech', 'samurai', 'slimeboss', 'slimeking', 'golem'];
+const BOSS_POOL = ['slimeboss', 'golem', 'mech', 'samurai', 'mushroom', 'slimeboss', 'swordsman', 'golem', 'mech', 'samurai'];
+const BOSS_SIZE = { mushroom: 1.45, goblin: 1.3, slime: 1.8 }; // petites créatures agrandies quand elles gardent un palier
 const ENEMY_HUES = [0, 0, 0, 25, 60, 110, 165, 200, 250, 300];
 const heroChar = () => (typeof S !== 'undefined' && S && S.hero && SPRITES[S.hero.char]) ? S.hero.char : 'swordsman';
 function enemyLook(ent) {
@@ -566,7 +602,7 @@ function enemyLook(ent) {
   const h = rr.pick(ENEMY_HUES), q = x => Math.round(x * 20) / 20;
   return {
     id, tint: { h, s: q(h ? rr.range(.8, 1.3) : rr.range(.9, 1.15)), b: q(rr.range(.85, 1.1)) },
-    size: ent.boss ? rr.range(1.02, 1.12) : rr.range(.86, 1.16), sx: rr.range(.9, 1.12), sy: rr.range(.93, 1.08),
+    size: ent.boss ? rr.range(1.02, 1.12) * (BOSS_SIZE[id] || 1) : rr.range(.86, 1.16), sx: rr.range(.9, 1.12), sy: rr.range(.93, 1.08),
   };
 }
 function drawFighter(c, v, t) {
