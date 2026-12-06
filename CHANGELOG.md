@@ -2,6 +2,14 @@
 
 Règle : chaque version livrée part en même temps sur la page de test Claude (artefact) et sur GitHub : push sur `main` et `release` (GitHub Pages), plus un tag git `vX.Y.Z`. Chaque version incrémente `GAME_VERSION` (src/00-core.js) et ajoute une entrée ici.
 
+## 0.9.2 — release publique (2026-12-06)
+Combats de durée stable, sommet de la tour très dur mais atteignable.
+- Les PV montaient plus vite que les dégâts : en fin de tour un combat demandait 30 à 44 coups (1 à 1 min 40). Désormais tous les coups d'un combat (héros, adversaire, familiers, balayage) sont multipliés selon l'étage (`DMG_SCALE` dans src/50-combat.js : x1 jusqu'à l'étage 18, puis +1,8 % par étage, plafond x4). Le rapport de forces et l'usure du run ne changent pas, seule la durée raccourcit
+- Mesuré (bot, x1) : combats de 25 à 41 s à partir de l'étage 15, 10 à 22 coups pour tuer. Un niveau tardif prend 15 à 28 minutes au lieu de 50 à 110
+- Boss d'après l'étage 60 de plus en plus dangereux (`BOSS_LATE`, src/10-data.js) : surtout plus de dégâts, un peu plus de PV. Au boss 100 : dégâts x1,6 et PV x1,2 en plus du +25 % habituel ; quatre ou cinq coups non parés suffisent à tomber
+- Victoire au premier essai sur les boss 80 à 100 : environ 74 % en automatique, 90 à 94 % en parant la moitié des coups, 97-98 % en en parant 70 %. Étage 100 atteint en 11 à 13 h de jeu automatique
+- Nouvel outil `tools/rpgcheck.mjs` : une ligne par palier (PV, dégâts, coups pour tuer, coups encaissés, durée, victoires auto / joueur moyen / joueur habile sur les boss), rythme des niveaux, heures pour atteindre les étages 10 à 101, et contrôle qu'équiper puis retirer un objet rend les mêmes stats. Échoue si une ligne sort des cibles. Écarts connus : étages 25 et 35 (23-24 s), boss 30 (9,9 coups pour tuer), boss 110 (23 s, au-delà de la tour)
+
 ## 0.9.1 — release publique (2026-11-23)
 Tablette, grand écran et téléphone en paysage ; techniques automatiques expliquées.
 

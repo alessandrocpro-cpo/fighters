@@ -1,6 +1,11 @@
 /* ===== COMBAT : moteur pas à pas (déterministe), jouable en direct ou en automatique =====
    next() prépare le prochain coup (pré-tiré, donc le hasard ne dépend pas des actions du joueur),
    resolve(input) l'applique avec les actions du joueur : coup parfait, parade, techniques. */
+/* Les PV montent plus vite que les dégâts au fil de la tour : sans correction, un combat de fin de tour dure 3 fois
+   plus longtemps qu'au début. Tous les coups d'un combat (les deux camps, familiers compris) sont multipliés selon
+   l'étage : la durée reste stable, le rapport de forces et l'usure du run (PV perdus par combat) ne changent pas. */
+const DMG_SCALE = { from: 18, per: .018, max: 4 };
+const dmgScale = floor => Math.min(DMG_SCALE.max, 1 + Math.max(0, (floor || 1) - DMG_SCALE.from) * DMG_SCALE.per);
 function makeUnit(id, side, st, hp, name, main) {
   return { id, side, st, main, name, hp: hp == null ? st.maxHp : Math.min(hp, st.maxHp), t: 0, hits: 0, usedSouffle: false, firstDone: false,
     rage: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };
@@ -16,7 +21,8 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
   U.L.rage = 20;
   const acts = {}; const lo = heroEnt.loadout || recommendLoadout(heroEnt, []);
   for (const id of lo) if (heroEnt.actives && heroEnt.actives[id]) acts[id] = heroEnt.actives[id];
-  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp };
+  const G = dmgScale(enemy.level || enemy.floor);
+  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp, scale: G };
   const alive = u => u.hp > 0;
   const snap = () => { const o = {}; for (const u of units) o[u.id] = Math.max(0, Math.round(u.hp)); return o; };
   F.snap = snap;
@@ -75,7 +81,7 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
     if (!devast && p.dodge) { events.push({ ...base, res: 'dodge' }); miss = true; }
     else if (!devast && p.block) { events.push({ ...base, res: 'block' }); miss = true; }
     else {
-      let d = atk.st.dmg * p.rDmg;
+      let d = atk.st.dmg * p.rDmg * G;
       const e = { ...base, res: 'hit', crit: p.crit, heavy: p.heavy };
       if (p.crit) d *= atk.st.critMult;
       if (p.heavy) d *= 2;
@@ -133,7 +139,7 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
     else if (id === 'balayage') {
       e.hits = [];
       for (const u of units) if (u.side === 'R' && alive(u)) {
-        const dd = Math.max(1, Math.round(U.L.st.dmg * v * (u.main ? .5 : 1)));
+        const dd = Math.max(1, Math.round(U.L.st.dmg * G * v * (u.main ? .5 : 1)));
         u.hp -= dd; e.hits.push({ id: u.id, dmg: dd });
       }
     }

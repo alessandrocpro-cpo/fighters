@@ -44,6 +44,7 @@ Fantasy steampunk au crépuscule, interface en flat design pastel (fonds unis, c
 ## Outils
 - `node tools/build.mjs` : génère `dist/index.html` (autonome) et `dist/artifact.html`.
 - `node tools/balance.mjs 2500 4` : bot rogue-lite (répartition gloutonne, retraite quand le risque dépasse le gain attendu).
+- `node tools/rpgcheck.mjs 1500 4` : audit RPG par palier (durée des combats, coups pour tuer / encaisser, victoires des boss selon le niveau du joueur, minutes par niveau, heures pour atteindre les étages) ; échoue si une ligne sort des cibles.
 
 ## Réglages
 - `DIFF` (40-enemy, dont `lateFrom` / `lateExp` : pente de la fin de tour), `xpToNext`, `xpReward`, `WIN_HEAL` (20-character), `POINTS_PER_LEVEL`, `CHOICE_EVERY`, `DEATH_XP_KEEP`, `PET_SLOT_LEVELS`, `BOSS_PET_CHANCE` (10-data).
