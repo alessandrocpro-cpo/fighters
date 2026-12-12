@@ -2,6 +2,13 @@
 
 Règle : chaque version livrée part en même temps sur la page de test Claude (artefact) et sur GitHub : push sur `main` et `release` (GitHub Pages), plus un tag git `vX.Y.Z`. Chaque version incrémente `GAME_VERSION` (src/00-core.js) et ajoute une entrée ici.
 
+## 0.10.1 — release publique (2026-12-12)
+Deux corrections trouvées pendant l'audit roguelite. Aucun changement d'équilibrage.
+- Écran « LEVEL UP » : il restait parfois vide (première image datée d'avant le début de l'animation, rayon de cercle négatif). Présent depuis au moins la 0.9.2, 1 fois sur 24 à la mesure
+- Entrée du boss : l'alerte « Coup dangereux » s'affichait par-dessus le titre du boss. Une seule annonce à la fois désormais
+- Nouvel outil `tools/runcheck.mjs` : audit des runs (graines, étages hors courbe, première mort, encaisser ou continuer, rechargement de page, mort). Il signale aujourd'hui deux écarts, laissés tels quels en attendant un choix de design : première mort d'un nouveau joueur vers 2 minutes, et encaisser après 1 ou 2 combats rapporte le plus à la plupart des portails
+- Fluidité mesurée en combat de boss, processeur ralenti 4 fois (Chrome, téléphone 390 × 844 et tablette 768 × 1024 simulés) : image médiane à 16,7 ms, comme la 0.9.2 ; quelques images entre 50 et 130 ms dans les deux versions. Pas essayé sur un vrai téléphone
+
 ## 0.10.0 — release publique (2026-12-06)
 Rendu visuel et musique : personnages, décors, signes visuels et musique adaptative (audit avec les skills game-visual-qa et audio-design).
 
@@ -28,7 +35,7 @@ Musique
 - Bruitages répétés (coups, critiques, parades, esquives) légèrement variés en hauteur et en volume à chaque fois
 - Bruitages et musique passent par un limiteur commun : plus de saturation quand tout se cumule
 
-Mesuré : dessin d'une image de combat sous 1 ms en 1280 × 800, aucune erreur console (téléphone, tablette, grand écran testés dans l'aperçu).
+Mesuré : calcul du dessin d'une image de combat sous 1 ms en 1280 × 800 (temps du code seul, pas la fluidité réelle). Téléphone et grand écran testés dans l'aperçu ; la tablette ne l'a été qu'après coup (voir 0.10.1).
 
 ## 0.9.2 — release publique (2026-12-06)
 Combats de durée stable, sommet de la tour très dur mais atteignable.

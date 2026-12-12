@@ -228,7 +228,7 @@ function showLevelUp(from, to) {
   const star = (c, x, y, r) => { c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * .22 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); };
   const frame = now => {
     if (!ov.isConnected) return;
-    const dt = Math.min(50, now - last); last = now; const t = now - t0;
+    const dt = clamp(now - last, 0, 50); last = now; const t = Math.max(0, now - t0); // la première image peut être datée d'avant t0
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
@@ -573,14 +573,15 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
       const b = tbtns[id]; if (b) { b.classList.remove('armed'); pulse(b, 'fired'); }
       pulse(rageBox, 'spent');
     },
+    // une seule annonce à la fois : le gros titre efface la bannière, et l'alerte de réflexe efface le gros titre
     onCallout: () => { clearTimeout(bannerT); banner.classList.remove('on'); banner.innerHTML = ''; }, // le gros titre du canvas prime sur la bannière
     onOrb: x => { orbTag.textContent = `+${x} XP`; },
     hint: () => (S.tips.qteN || 0) < 4,
     onQteStart: (kind, n) => {
       const key = kind === 'perfect' ? 'tap' : 'parry';
       if (!coachDone(key)) { fp.togglePause(true); coach(key).then(() => { if (fp.qte) { fp.qte.real = 0; fp.qte.dur *= 1.8; } fp.togglePause(false); }); return; }
-      if (kind === 'perfect' && n === 1 && (S.tips.qteBanner || 0) < 3) { S.tips.qteBanner = (S.tips.qteBanner || 0) + 1; showBanner('Coup parfait', 'Tape quand le cercle se ferme', null, 1500); }
-      if (kind === 'parry' && !shownParry && (S.tips.parryBanner || 0) < 3) { shownParry = true; S.tips.parryBanner = (S.tips.parryBanner || 0) + 1; showBanner('Coup dangereux', 'Tape pour parer', null, 1300); }
+      if (kind === 'perfect' && n === 1 && (S.tips.qteBanner || 0) < 3) { S.tips.qteBanner = (S.tips.qteBanner || 0) + 1; fp.callout = null; showBanner('Coup parfait', 'Tape quand le cercle se ferme', null, 1500); }
+      if (kind === 'parry' && !shownParry && (S.tips.parryBanner || 0) < 3) { shownParry = true; S.tips.parryBanner = (S.tips.parryBanner || 0) + 1; fp.callout = null; showBanner('Coup dangereux', 'Tape pour parer', null, 1300); }
     },
     onQte: (kind, ok, streak) => {
       if (ok) S.tips.qteN = (S.tips.qteN || 0) + 1;
