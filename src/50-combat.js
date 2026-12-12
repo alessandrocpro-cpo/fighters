@@ -4,8 +4,8 @@
 /* Les PV montent plus vite que les dégâts au fil de la tour : sans correction, un combat de fin de tour dure 3 fois
    plus longtemps qu'au début. Tous les coups d'un combat (les deux camps, familiers compris) sont multipliés selon
    l'étage : la durée reste stable, le rapport de forces et l'usure du run (PV perdus par combat) ne changent pas. */
-const DMG_SCALE = { from: 26, per: .018, max: 4 };
-const dmgScale = floor => Math.min(DMG_SCALE.max, 1 + Math.max(0, (floor || 1) - DMG_SCALE.from) * DMG_SCALE.per);
+const DMG_SCALE = { from: 26, per: .018, max: 4, early: .45, earlyTo: 20 }; // early : dégâts réduits à l'étage 1, pour que les premiers combats ne durent pas 8 s
+const dmgScale = floor => Math.min(DMG_SCALE.max, 1 - DMG_SCALE.early * Math.max(0, DMG_SCALE.earlyTo - (floor || 1)) / (DMG_SCALE.earlyTo - 1) + Math.max(0, (floor || 1) - DMG_SCALE.from) * DMG_SCALE.per);
 function makeUnit(id, side, st, hp, name, main) {
   return { id, side, st, main, name, hp: hp == null ? st.maxHp : Math.min(hp, st.maxHp), t: 0, hits: 0, usedSouffle: false, firstDone: false,
     rage: 0, burn: 0, burnDmg: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };

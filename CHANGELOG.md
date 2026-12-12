@@ -2,6 +2,26 @@
 
 Règle : chaque version livrée part en même temps sur la page de test Claude (artefact) et sur GitHub : push sur `main` et `release` (GitHub Pages), plus un tag git `vX.Y.Z`. Chaque version incrémente `GAME_VERSION` (src/00-core.js) et ajoute une entrée ici.
 
+## 0.11.1 — release publique (2026-12-12)
+Début de partie adouci : plus de temps pour apprendre avant la première mort.
+
+Équilibrage
+- Adversaires des étages 2 à 15 affaiblis : environ -30 % de puissance jusqu'au boss 10 (un peu moins aux étages 2 à 5, déjà allégés), puis retour progressif à la courbe normale à l'étage 16. L'étage 1 garde sa puissance (`EARLY`)
+- Premiers combats plus longs : les dégâts des deux camps sont réduits à l'étage 1 (-45 %), puis reviennent à la normale à l'étage 20 (`DMG_SCALE`)
+- Boss 10 : équipement inhabituel au lieu de rare
+- Mesuré par simulation, pour un débutant (30 % de réflexes) : première mort vers l'étage 9 au lieu de 6, après 3,6 min au lieu de 2,2 ; boss 10 battu après 1 mort au lieu de 4, vers 8 min au lieu de 14
+- Le reste de la tour bouge peu : boss 100 à 78 % en automatique et 96 % pour un joueur moyen, étage 100 en 8 à 9 h de jeu automatique
+- Écarts connus : combats encore sous 25 s à quelques étages (15, 25, 45, 55, 125), niveau 20 passé trop vite (2,3 min pour une cible de 5), portail 81 encore meilleur en encaissant après 2 combats
+
+Corrections
+- Certains adversaires étaient bien plus forts que prévu, car leur équipement dépassait à lui seul la puissance de l'étage (boss 10 et 20 surtout, jusqu'à +27 %). Les pièces en trop sont retirées
+
+Outils
+- `runcheck.mjs` : boucle sans fin corrigée dans la mesure des faveurs
+- `rpgcheck.mjs` : les coups encaissés ne sont plus contrôlés aux étages 1 à 4, volontairement indulgents
+
+Sauvegardes conservées. Les adversaires des premiers étages changent dans les parties en cours. Testé dans Chrome en simulation de téléphone, pas sur un vrai téléphone.
+
 ## 0.11.0 — release publique (2026-12-12)
 Faveurs : des choix pendant le run, et une vraie raison de continuer.
 

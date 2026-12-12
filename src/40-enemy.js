@@ -2,7 +2,10 @@
 /* Courbe de difficulté : puissance cible par étage. Seul réglage à toucher pour l'équilibrage. */
 const DIFF = { p0: 300, lin: .07, exp: 1.022, lateFrom: 25, lateExp: 1.009 };
 /* lateExp : pente en plus à partir de lateFrom (milieu et fin de tour) : il faut farmer pour monter, le début ne change pas */
-const targetPower = f => DIFF.p0 * Math.pow(1 + DIFF.lin * (f - 1), 2) * Math.pow(DIFF.exp, f - 1) * (1 - .2 * Math.max(0, 6 - f) / 5) * Math.pow(DIFF.lateExp, Math.max(0, f - DIFF.lateFrom));
+/* Début adouci : adversaires affaiblis de `cut` jusqu'au premier boss, puis retour à la courbe normale à l'étage `to`.
+   Un nouveau joueur a ainsi le temps d'apprendre avant sa première mort. min : en dessous, le générateur n'a plus assez de points à retirer */
+const EARLY = { cut: .3, to: 16, ramp: 6, min: 240 };
+const targetPower = f => Math.max(EARLY.min, DIFF.p0 * Math.pow(1 + DIFF.lin * (f - 1), 2) * Math.pow(DIFF.exp, f - 1) * (1 - EARLY.cut * clamp((EARLY.to - f) / EARLY.ramp, 0, 1)) * Math.pow(DIFF.lateExp, Math.max(0, f - DIFF.lateFrom)));
 
 function makeEnemy(floor, worldSeed) {
   const r = makeRng(hashStr('etage:' + floor + ':' + worldSeed));
@@ -16,10 +19,10 @@ function makeEnemy(floor, worldSeed) {
   const nSk = Math.min(SKILL_IDS.length, (floor < 3 ? 0 : floor < 10 ? 1 : floor < 25 ? 2 : floor < 45 ? 3 : floor < 70 ? 5 : 7) + (boss ? 1 : 0));
   const skills = r.shuffle(SKILL_IDS).slice(0, nSk);
 
-  const equip = {};
+  const equip = {}, bossRar = floor < 15 ? 1 : 2;
   const rar = () => Math.min(rollRarity(r, floor, false), floor < 8 ? 0 : floor < 15 ? 1 : 3);
-  if (floor > 6 || r.chance(.14 * floor)) equip.weapon = makeItem(r, 'weapon', floor, boss ? 2 : rar());
-  if (floor >= 3 && r.chance(Math.min(.9, .4 + floor * .02)) || boss) equip.armor = makeItem(r, 'armor', floor, boss ? 2 : rar());
+  if (floor > 6 || r.chance(.14 * floor)) equip.weapon = makeItem(r, 'weapon', floor, boss ? bossRar : rar());
+  if (floor >= 3 && r.chance(Math.min(.9, .4 + floor * .02)) || boss) equip.armor = makeItem(r, 'armor', floor, boss ? bossRar : rar());
   if (floor >= 8) equip.tal1 = makeItem(r, 'talisman', floor, rar());
   if (floor >= 22) equip.tal2 = makeItem(r, 'talisman', floor, rar());
   for (const k in equip) equip[k].isNew = false;
@@ -31,6 +34,9 @@ function makeEnemy(floor, worldSeed) {
   /* Ajuste les stats pour coller à la courbe (le boss garde son renfort BOSS_MUL en plus) */
   const ent = { base, level: floor, skills, boss: false };
   const target = targetPower(floor);
+  /* Équipement trop fort à lui seul pour l'étage : on retire des pièces, sinon l'adversaire dépasse la courbe quoi qu'on fasse */
+  const gearPower = () => teamPower(computeStats({ ...ent, base: { str: 1, agi: 1, spd: 1, end: 1, hp: 0 } }, equip), pets);
+  for (const k of ['tal2', 'tal1', 'armor']) if (equip[k] && gearPower() > target) delete equip[k];
   for (let guard = 0; guard < 400; guard++) {
     const p = teamPower(computeStats(ent, equip), pets);
     if (Math.abs(p - target) / target < .025) break;

@@ -130,7 +130,7 @@ const f1 = v => v.toFixed(1).padStart(5);
 console.log('Étage | boss | niv | PV héros | dégâts | PV adv | coups pour tuer | coups encaissés | combat (s) | victoire');
 for (const f of Object.keys(floorRows).map(Number).sort((a, b) => a - b)) {
   const R = floorRows[f], boss = R[0].boss, kill = avg(R, 'kill'), surv = avg(R, 'survive'), sec = avg(R, 'sec');
-  const flags = [f >= 5 && out(kill, boss ? T.killBoss : T.killNormal) && 'tuer', out(surv, boss ? T.surviveBoss : T.survive) && 'encaisser', out(sec, f < 15 ? T.fightSecEarly : T.fightSec) && 'durée'].filter(Boolean);
+  const flags = [f >= 5 && out(kill, boss ? T.killBoss : T.killNormal) && 'tuer', f >= 5 && out(surv, boss ? T.surviveBoss : T.survive) && 'encaisser', out(sec, f < 15 ? T.fightSecEarly : T.fightSec) && 'durée'].filter(Boolean);
   if (flags.length) fails.push(`étage ${f} : ${flags.join(', ')}`);
   const sk = boss ? ` (moyen ${Math.round(avg(R, 'mid') * 100)}%, habile ${Math.round(avg(R, 'skill') * 100)}%)` : '';
   console.log(`${String(f).padStart(5)} | ${boss ? 'oui ' : '    '} | ${f1(avg(R, 'lvl'))} | ${f1(avg(R, 'hp'))}    | ${f1(avg(R, 'dmg'))}  | ${f1(avg(R, 'ehp'))}  | ${f1(kill)}           | ${f1(surv)}           | ${f1(sec)}      | ${Math.round(avg(R, 'win') * 100)}%${sk}${flags.length ? '   ← ' + flags.join(', ') : ''}`);

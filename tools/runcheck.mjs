@@ -151,7 +151,7 @@ check(shortBest <= rows / 2, 'pousser plus loin rapporte mieux que « 1 ou 2 com
 console.log('\n--- Force de chaque faveur : victoire contre un boss serré, réflexes à 50 %, et dégâts subis');
 if (!NO_BOONS) {
   const cases = []; // pour chaque photo, l'étage boss ou normal où le héros gagne entre 25 et 75 %
-  for (const k in shots) { G.S = clone(shots[k]); G.startRun(+k.split(':')[0]); for (let f = G.S.run.floor; f < G.S.run.floor + 40; f++) { G.S.run.floor = f; const w = winRate(null, 40); if (w >= .25 && w <= .75) { cases.push([k, f]); break; } } }
+  for (const k in shots) { G.S = clone(shots[k]); G.startRun(+k.split(':')[0]); for (let f = G.S.run.floor, top = f + 40; f < top; f++) { G.S.run.floor = f; const w = winRate(null, 40); if (w >= .25 && w <= .75) { cases.push([k, f]); break; } } }
   const tight = cases.filter(c => { load(c); return G.myPets().length > 0; }), base = cases.map(c => { load(c); return winRate(null, 300); }), rows = [];
   for (const id of G.BOON_IDS) { const g = [1, 2].map(n => n > G.BOONS[id].val.length ? null : avg((G.BOONS[id].pets ? tight : cases).map(c => { load(c); return winRate({ [id]: n }, 300) - base[cases.indexOf(c)]; }))); rows.push([id, g]); }
   console.log(`${cases.length} situations, victoire moyenne sans faveur : ${pc(avg(base))}`);
