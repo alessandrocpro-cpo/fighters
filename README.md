@@ -44,7 +44,7 @@ Fantasy steampunk au crépuscule, interface en flat design pastel (fonds unis, c
 ## Outils
 - `node tools/build.mjs` : génère `dist/index.html` (autonome) et `dist/artifact.html`.
 - `node tools/balance.mjs 2500 4` : bot rogue-lite (répartition gloutonne, retraite quand le risque dépasse le gain attendu).
-- `node tools/runcheck.mjs 900 500` : audit roguelite (mêmes adversaires pour une même sauvegarde, étages hors courbe, première mort d'un nouveau joueur, intérêt d'encaisser ou de continuer selon le portail, rechargement de page en plein combat, ce que la mort enlève et garde). Échoue si une cible n'est pas tenue ; un troisième argument simule un bonus d'XP par victoire d'affilée, sans changer le jeu.
+- `node tools/runcheck.mjs 900 500` : audit roguelite (mêmes adversaires pour une même sauvegarde, étages hors courbe, première mort d'un nouveau joueur, intérêt d'encaisser ou de continuer selon le portail, rechargement de page en plein combat, ce que la mort enlève et garde). Mesure aussi la force de chaque faveur. Échoue si une cible n'est pas tenue ; ajouter `sans` en troisième argument joue les runs sans prendre de faveur, pour comparer.
 - `node tools/rpgcheck.mjs 1500 4` : audit RPG par palier (durée des combats, coups pour tuer / encaisser, victoires des boss selon le niveau du joueur, minutes par niveau, heures pour atteindre les étages) ; échoue si une ligne sort des cibles.
 
 ## Réglages

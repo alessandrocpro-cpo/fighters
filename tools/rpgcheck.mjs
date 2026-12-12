@@ -1,11 +1,12 @@
 // Contrôle RPG : une ligne par palier (coups pour tuer, coups encaissés, durée des combats) et rythme des niveaux,
 // mesurés sur le bot de tools/balance.mjs (mêmes règles, mêmes choix). Échoue (code 1) si une ligne sort des cibles.
-// Usage : node tools/rpgcheck.mjs [combats-par-bot] [bots]
+// Le bot prend une faveur au hasard à chaque proposition, comme dans un vrai run.
+// Usage : node tools/rpgcheck.mjs [combats-par-bot] [bots] [sans]   (« sans » = sans jamais prendre de faveur)
 import fs from 'fs'; import vm from 'vm'; import path from 'path'; import { fileURLToPath } from 'url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const files = fs.readdirSync(dir).filter(f => /^[0-5]\d-.*\.js$/.test(f)).sort();
 const ctx = { console, Math, Date }; vm.createContext(ctx);
-vm.runInContext(files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n') + '\n;globalThis.A={newHero,computeStats,makeEnemy,createFight,simulateFight,winChance,lootForFloor,makeItem,makeRng,xpReward,xpToNext,grantXp,rollChoice,salvageValue,ORIGINS,starterWeapon,petStats,petSlots,makePet,teamPower,STAT_KEYS,WIN_HEAL,DEATH_XP_KEEP,learnActive,recommendLoadout,enemyTraits,clamp,dmgScale};', ctx);
+vm.runInContext(files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n') + '\n;globalThis.A={boonVal,rollBoons,boonDue,BOON_XP,FLASK_HEAL,newHero,computeStats,makeEnemy,createFight,simulateFight,winChance,lootForFloor,makeItem,makeRng,xpReward,xpToNext,grantXp,rollChoice,salvageValue,ORIGINS,starterWeapon,petStats,petSlots,makePet,teamPower,STAT_KEYS,WIN_HEAL,DEATH_XP_KEEP,learnActive,recommendLoadout,enemyTraits,clamp,dmgScale};', ctx);
 const A = ctx.A;
 const FIGHTS = +process.argv[2] || 1500, BOTS = +process.argv[3] || 4;
 
@@ -89,12 +90,13 @@ for (let b = 0; b < BOTS; b++) {
     while (hero.points > 0) { let bk = 'str', bp = -1; for (const k of A.STAT_KEYS) { hero.base[k]++; const p = st().power; hero.base[k]--; if (p > bp) { bp = p; bk = k; } } hero.base[bk]++; hero.points--; }
   };
   while (fights < FIGHTS) {
-    let floor = Math.max(...portals), hp = st().maxHp, flasks = 3, runXp = 0, runLoot = [];
+    let floor = Math.max(...portals), hp = st().maxHp, flasks = 3, runXp = 0, runLoot = [], wins = 0, taken = 0;
+    const boons = hero.boons = {}, bv = id => A.boonVal(boons, id);
     while (true) {
       const en = A.makeEnemy(floor, world);
       hero.loadout = A.recommendLoadout(hero, A.enemyTraits(en, st()));
       let wc = A.winChance(hero, eq, pets, hp, en, 24);
-      while (wc < .6 && flasks > 0 && hp < st().maxHp * .7) { flasks--; hp = Math.min(st().maxHp, hp + Math.round(st().maxHp * .4)); wc = A.winChance(hero, eq, pets, hp, en, 24); }
+      while (wc < .6 && flasks > 0 && hp < st().maxHp * .7) { flasks--; hp = Math.min(st().maxHp, hp + Math.round(st().maxHp * (bv('alchimie') || A.FLASK_HEAL))); wc = A.winChance(hero, eq, pets, hp, en, 24); }
       if (floor > Math.max(...portals) && (wc < .35 || wc * A.xpReward(floor) < (1 - wc) * (runXp * (1 - A.DEATH_XP_KEEP) + runLoot.length * 30))) break;
       if (floor > best && floor === 101) (reachRows[101] = reachRows[101] || []).push({ fights, hours: hours(), lvl: hero.level });
       if (floor > best && (floor <= 10 || floor % 5 === 0)) { // première fois à cet étage : photo de l'équilibre
@@ -107,12 +109,14 @@ for (let b = 0; b < BOTS; b++) {
       const F = A.createFight(hero, eq, pets, hp, en, r.int(0, 1e9)); strikesTot += F.runAuto().filter(e => e.type === 'atk').length;
       const res = F.result([]);
       if (res.winner !== 'L') { runLoot = []; runXp = Math.floor(runXp * A.DEATH_XP_KEEP); break; }
-      runXp += Math.round(A.xpReward(floor) * (1 + st().xpBonus));
-      runLoot.push(...A.lootForFloor(r, floor, floor % 10 === 0, 0));
-      hp = Math.min(st().maxHp, res.heroHp + Math.round(st().maxHp * A.WIN_HEAL));
+      wins++; for (const id of res.spent) delete boons[id];
+      runXp += Math.round(A.xpReward(floor) * (1 + st().xpBonus + bv('avarice') + A.BOON_XP * taken));
+      runLoot.push(...A.lootForFloor(r, floor, floor % 10 === 0, bv('flair')));
+      hp = Math.min(st().maxHp, res.heroHp + Math.round(st().maxHp * (A.WIN_HEAL + bv('festin'))));
       if (floor > best) best = floor;
       if (floor % 5 === 0) { hp = st().maxHp; flasks = 3; }
       if (floor % 10 === 0 && !portals.includes(floor + 1)) portals.push(floor + 1);
+      if (process.argv[4] !== 'sans' && A.boonDue(wins)) { const o = A.rollBoons(boons, r, pets.length > 0); if (o.length) { const id = r.pick(o); boons[id] = (boons[id] || 0) + 1; taken++; if (id === 'alchimie') flasks = Math.min(3, flasks + 1); } }
       floor++;
       if (fights >= FIGHTS) break;
     }

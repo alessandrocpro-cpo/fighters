@@ -89,14 +89,22 @@ function curLoadout(f) {
   const en = enemyAt(f);
   return recommendLoadout(S.hero, enemyTraits(en, heroStats()));
 }
-const heroFor = f => Object.assign({}, S.hero, { loadout: curLoadout(f) });
+const heroFor = f => Object.assign({}, S.hero, { loadout: curLoadout(f), boons: S.run ? S.run.boons : null });
 const startFloor = () => S.portals.includes(S._portalSel) ? S._portalSel : Math.max(...S.portals);
 
 /* ---------- Run rogue-lite ---------- */
 function startRun(from) {
-  S.run = { start: from, floor: from, hp: heroStats().maxHp, flasks: 3, xp: 0, loot: [], wins: 0 };
+  S.run = { start: from, floor: from, hp: heroStats().maxHp, flasks: 3, xp: 0, loot: [], wins: 0, boons: {}, taken: 0, offer: null, seed: (Math.random() * 2 ** 31) | 0 };
   S.lastRun = null; S.stats.runs++; save();
 }
+/* Faveur choisie parmi les trois proposées (la proposition est enregistrée : recharger la page ne la change pas) */
+function takeBoon(id) {
+  const run = S.run; if (!run || !run.offer || !run.offer.includes(id)) return false;
+  run.boons = run.boons || {}; run.boons[id] = (run.boons[id] || 0) + 1; run.taken = (run.taken || 0) + 1; run.offer = null;
+  if (id === 'alchimie') run.flasks = Math.min(3, run.flasks + 1);
+  save(); return true;
+}
+const flaskHeal = () => boonVal(S.run && S.run.boons, 'alchimie') || FLASK_HEAL;
 function secureLoot() {
   const run = S.run; let overflow = 0;
   for (const it of run.loot) { S.inv.push(it); note(it); }
@@ -118,6 +126,7 @@ function endRun(reason) {
   if (S.autoAlloc && S.hero.points) { alloc = { str: 0, agi: 0, spd: 0, end: 0 }; autoAlloc(S.hero.points); for (const k of STAT_KEYS) S.hero.base[k] += alloc[k]; S.hero.points = 0; alloc = null; }
   save();
 }
+const winXp = floor => Math.round(xpReward(floor) * (1 + heroStats().xpBonus + boonVal(S.run && S.run.boons, 'avarice') + BOON_XP * ((S.run && S.run.taken) || 0)));
 function applyOutcome(en, res) {
   const run = S.run, floor = run.floor, st = heroStats();
   S.stats.fights++;
@@ -125,14 +134,16 @@ function applyOutcome(en, res) {
   run.xp += out.orbXp;
   if (!out.win) { S.stats.deaths++; out.lostLoot = run.loot.length; endRun('death'); return out; }
   S.stats.wins++; run.wins++;
-  out.xp = Math.round(xpReward(floor) * (1 + st.xpBonus)); run.xp += out.xp;
-  out.loot = lootForFloor(rnd(), floor, en.boss, 0);
+  for (const id of res.spent || []) if (run.boons) delete run.boons[id];
+  out.xp = winXp(floor); run.xp += out.xp;
+  out.loot = lootForFloor(rnd(), floor, en.boss, boonVal(run.boons, 'flair'));
   run.loot.push(...out.loot);
-  out.healed = Math.min(st.maxHp - res.heroHp, Math.round(st.maxHp * WIN_HEAL));
+  out.healed = Math.min(st.maxHp - res.heroHp, Math.round(st.maxHp * (WIN_HEAL + boonVal(run.boons, 'festin'))));
   run.hp = res.heroHp + out.healed;
   if (floor > S.best) { S.best = floor; out.record = true; }
   if (floor % 5 === 0) { out.sanctuary = true; run.hp = st.maxHp; run.flasks = 3; }
   if (floor % 10 === 0 && !S.portals.includes(floor + 1)) { S.portals.push(floor + 1); out.portal = floor + 1; }
+  if (boonDue(run.wins)) { const o = rollBoons(run.boons, makeRng(hashStr('faveur:' + run.seed + ':' + run.wins)), myPets().length > 0); run.offer = o.length ? o : null; }
   run.floor++;
   return out;
 }
@@ -336,6 +347,7 @@ const COACH = {
   parry: { ic: 'shield', t: 'Coup dangereux « ! »', x: ['Le cercle devient bleu : tape quand il se referme sur toi.', 'Parade réussie : dégâts réduits de 70 %.'], cta: 'Je pare' },
   rage: { ic: 't_devaste', t: 'Technique prête', x: ['Ta rage monte quand tu frappes et quand tu encaisses. Elle suffit : touche ta technique en bas de l\'écran.', 'Si tu la laisses monter à 100, tes techniques partent toutes seules. Tu peux couper ça dans les options (engrenage).'] },
   autotech: { ic: 'bolt', t: 'Lancement automatique', x: ['Ta rage était à 100 : le jeu a lancé ta technique pour ne pas la gaspiller.', 'Tu préfères tout décider ? Options (engrenage) → « Techniques auto à rage pleine : non ».'] },
+  boon: { ic: 'phenix', t: 'Faveurs', x: ['Choisis un bonus parmi trois. Il dure jusqu\'à la fin du run, puis disparaît.', 'Nouvelle faveur toutes les 2 victoires : chacune augmente aussi ton XP. Aller loin paie !'] },
   stake: { ic: 'lock', t: 'Continuer ou encaisser', x: ['Continuer : étage suivant, plus d\'XP et de butin, plus de danger.', 'Encaisser : tu gardes tout. Si tu tombes, tu perds le butin du run et la moitié de l\'XP.'] },
   death: { ic: 'heart', t: 'Ce n\'est qu\'un début', x: ['Tu gardes la moitié de l\'XP du run.', 'Répartis tes points, équipe-toi, et retente : chaque run te rend plus fort.'] },
   points: { ic: 'hero', t: 'Points à répartir', x: ['Chaque niveau donne 3 points : Force, Agilité, Vitesse, Vitalité.', 'Onglet Héros : place-les toi-même ou touche « Répartir auto ».'] },
@@ -451,7 +463,9 @@ function runView(sc) {
   sc.append(h('div', { class: 'panel dark col' },
     stakeLine(run),
     h('div', { class: 'row' }, icon('heart', 18), h('div', { class: 'grow' }, hpBar(run.hp, st.maxHp)), flasks, h('button', { class: 'btn btn-sm btn-blood', disabled: !canDrink, onclick: drink }, 'Boire')),
-    h('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, `Sanctuaire (vie, fioles) : étage ${nextSanct} · Boss : étage ${nextBoss}`)));
+    h('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, `Sanctuaire (vie, fioles) : étage ${nextSanct} · Boss : étage ${nextBoss}`),
+    ownedBoons().length ? h('button', { class: 'boonbtn', 'aria-label': 'Voir les faveurs du run', onclick: () => overlay(close => [boonList(true), h('button', { class: 'btn btn-stone', onclick: close }, 'Fermer')], { center: true }) }, h('span', { class: 'label' }, 'Faveurs'), boonList()) : null));
+  if (run.offer) { sc.append(h('div', { class: 'panel' }, boonPicker(id => { toast(BOONS[id].name + ' obtenue'); render(); }))); return; }
   sc.append(foeCard(run.floor));
   sc.append(h('div', { class: 'decide cta' },
     h('button', { class: 'btn btn-gold', onclick: startFight }, h('span', null, 'Combattre', h('small', null, `étage ${run.floor}`))),
@@ -463,7 +477,31 @@ function stakeLine(run, big) {
     h('div', { class: 'row' }, icon('lock', 18), h('b', { class: 'grow' }, 'En jeu'), xpTag(run.xp, 16), h('span', { class: 'num' }, `· ${run.loot.length} obj.`)),
     h('div', { class: 'risk' }, run.xp || run.loot.length ? `Si tu tombes : −${run.loot.length} obj. et −${fmt(lose)} XP.` : 'Rien en jeu pour l\'instant.'));
 }
-function drink() { const mx = heroStats().maxHp; S.run.flasks--; S.run.hp = Math.min(mx, S.run.hp + Math.round(mx * .4)); save(); Sfx.init(); Sfx.play('heal'); render(); }
+/* ---------- Faveurs : choix d'une carte parmi trois, puis rappel de celles qu'on possède ---------- */
+function boonIcon(id, size) {
+  const B = BOONS[id];
+  return h('span', { class: 'bico', style: { '--bc': BOON_CATS[B.cat].col } }, icon(B.ic, size || 26));
+}
+function boonPicker(onPick) {
+  const run = S.run, box = h('div', { class: 'boons' },
+    h('div', { class: 'boons-h' }, h('b', null, 'Choisis une faveur'), h('small', null, `Jusqu'à la fin du run · +${pct(BOON_XP)} d'XP par victoire`)));
+  run.offer.forEach((id, i) => {
+    const B = BOONS[id], have = (run.boons && run.boons[id]) || 0, v = B.val[have];
+    box.append(h('button', { class: 'boon', style: { '--bc': BOON_CATS[B.cat].col, animationDelay: 120 + i * 90 + 'ms' }, onclick: () => { if (!takeBoon(id)) return; Sfx.init(); Sfx.play('boon'); onPick(id); } },
+      boonIcon(id, 28),
+      h('span', { class: 'boon-t' }, h('b', null, B.name, have ? h('em', null, `rang ${have + 1}`) : null), h('span', null, B.desc(v))),
+      h('span', { class: 'boon-c' }, BOON_CATS[B.cat].name)));
+  });
+  return box;
+}
+const ownedBoons = () => BOON_IDS.filter(id => S.run && S.run.boons && S.run.boons[id]);
+/* Petites icônes des faveurs actives ; full = avec le texte de chacune (menu pause) */
+function boonList(full) {
+  const ids = ownedBoons(); if (!ids.length) return null;
+  if (full) return h('div', { class: 'boonl' }, h('div', { class: 'label', style: { textAlign: 'center' } }, 'Faveurs du run'), ids.map(id => h('div', { class: 'row' }, boonIcon(id, 20), h('span', { class: 'grow' }, h('b', null, BOONS[id].name + (S.run.boons[id] > 1 ? ' II' : '')), ' : ', BOONS[id].desc(boonVal(S.run.boons, id))))));
+  return h('div', { class: 'boonstrip' }, ids.map(id => h('span', { title: `${BOONS[id].name} : ${BOONS[id].desc(boonVal(S.run.boons, id))}` }, boonIcon(id, 18), S.run.boons[id] > 1 ? h('i', null, 'II') : null)));
+}
+function drink() { const mx = heroStats().maxHp; S.run.flasks--; S.run.hp = Math.min(mx, S.run.hp + Math.round(mx * flaskHeal())); save(); Sfx.init(); Sfx.play('heal'); render(); }
 function runSummary(L, compact) {
   const title = L.reason === 'death' ? 'Run terminé : tombé' : 'Run terminé : encaissé';
   return h('div', { class: 'panel col summary' },
@@ -495,7 +533,7 @@ async function startFight() {
 function resolvePendingFight() {
   const P = S.pendingFight; S.pendingFight = null;
   if (!P || !S.run || S.run.floor !== P.floor) return;
-  const res = simulateFight(Object.assign({}, S.hero, { loadout: P.lo }), S.equip, myPets(), S.run.hp, enemyAt(P.floor), P.seed, { noEvents: true });
+  const res = simulateFight(Object.assign({}, S.hero, { loadout: P.lo, boons: S.run.boons }), S.equip, myPets(), S.run.hp, enemyAt(P.floor), P.seed, { noEvents: true });
   const out = applyOutcome(enemyAt(P.floor), res); save();
   setTimeout(() => toast(`Combat de l'étage ${P.floor} terminé en automatique : ${out.win ? 'victoire' : 'défaite'}`), 300);
 }
@@ -546,6 +584,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const root = h('div', { class: 'fight' },
     canvas,
     h('div', { class: 'fhud' }, side('L', heroEnt, heroEq), h('div', { class: 'fl' }, h('span', null, 'Étage'), h('b', { class: 'num' }, floor)), side('R', en, en.equip), pauseBtn),
+    boonList(),
     banner,
     h('div', { class: 'fbottom' },
       rageBox,
@@ -562,7 +601,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const fp = new FightPlayer(canvas, {
     F, heroEnt, heroEquip: heroEq, heroPets: pets, enemy: en, floor, speed: S.speed, heroSprite: S.heroSprite !== false, autoTech: S.autoTech !== false,
     onAutoTech: () => { if (!coachDone('autotech')) { fp.togglePause(true); coach('autotech').then(() => fp.togglePause(false)); } },
-    orbVal: Math.max(2, Math.round(xpReward(floor) * .06)), xpWin: Math.round(xpReward(floor) * (1 + heroStats().xpBonus)),
+    orbVal: Math.max(2, Math.round(xpReward(floor) * .06)), xpWin: winXp(floor),
     onHp: hp => { for (const k in hp) { if (!bars[k]) continue; if (k.length === 1) setHpb(bars[k], hp[k], U[k].max); else bars[k].firstChild.style.width = clamp(hp[k] / U[k].max, 0, 1) * 100 + '%'; } },
     onRage: F2 => {
       const r = F2.rage(); rageFill.style.width = r / RAGE.max * 100 + '%'; rageVal.textContent = `${r} / ${RAGE.max}`;
@@ -597,6 +636,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
     const ov = overlay(close => [
       h('h2', null, 'Pause'),
       h('div', { class: 'label', style: { textAlign: 'center' } }, 'Vitesse'), spd,
+      boonList(true),
       h('button', { class: 'btn btn-gold', onclick: () => { close(); fp.togglePause(false); } }, 'Reprendre'),
       h('button', { class: 'btn btn-stone', onclick: () => { close(); fp.skip(); } }, 'Passer le combat'),
       h('p', { style: { margin: 0, fontSize: '13px', textAlign: 'center', color: 'var(--muted)' } }, 'Passer joue la fin du combat en automatique : sans coup parfait ni parade, techniques lancées dès que possible.'),
@@ -626,25 +666,32 @@ function showVictory(out, fp, root) {
   const run = S.run, st = heroStats();
   const items = [
     h('h2', { class: 'win' }, out.boss ? 'BOSS VAINCU' : 'VICTOIRE'),
-    h('div', { class: 'row', style: { justifyContent: 'center', gap: '14px' } }, h('span', { class: 'label' }, `Étage ${out.floor}`), xpTag(out.xp + out.orbXp, 22), out.record ? h('span', { class: 'chip', style: { background: 'var(--gold)' } }, 'Record') : null),
+    h('div', { class: 'row', style: { justifyContent: 'center', gap: '14px' } }, h('span', { class: 'label' }, `Étage ${out.floor}`), xpTag(out.xp + out.orbXp, 22), out.record ? h('span', { class: 'chip', style: { background: 'var(--butter)', color: 'var(--on)' } }, 'Record') : null),
   ];
   if (out.orbXp) items.push(h('div', { style: { fontSize: '12px', textAlign: 'center', color: 'var(--muted-ink)' } }, `dont +${out.orbXp} XP d'orbes attrapées`));
   out.loot.forEach((it, i) => items.push(lootRow(it, i, true)));
   if (out.portal) items.push(h('div', { class: 'tip' }, icon('portal', 20), h('span', null, `Portail ouvert : tes prochains runs pourront démarrer à l'étage ${out.portal}.`)));
   if (out.sanctuary) items.push(h('div', { class: 'tip warm' }, icon('flame', 20), h('span', null, `Sanctuaire : vie et fioles restaurées. Ton butin reste en jeu.`)));
+  const tail = h('div', { class: 'col', style: { gap: 'inherit' } }); items.push(tail);
+  const drawTail = () => {
+  tail.innerHTML = '';
+  if (run.offer) { tail.append(boonPicker(() => { drawTail(); ov.sheet.scrollTop = ov.sheet.scrollHeight; })); setTimeout(() => { coach('boon'); if (ov.sheet.scrollHeight > ov.sheet.clientHeight + 4) ov.sheet.scrollTo({ top: ov.sheet.scrollHeight, behavior: 'smooth' }); }, 700); return; }
   const nf = run.floor, nx = enemyAt(nf), wc = winChance(heroFor(nf), S.equip, myPets(), run.hp, nx, 50), [lab, col] = oddsInfo(wc);
   const tr = enemyTraits(nx, st);
-  items.push(h('div', { class: 'col', style: { gap: '4px' } },
+  const strip = boonList(); if (strip) tail.append(strip);
+  tail.append(h('div', { class: 'col', style: { gap: '4px' } },
     h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'label' }, out.healed && !out.sanctuary ? `Vie · +${out.healed}` : 'Vie'), h('span', { style: { fontSize: '13px' } }, `Étage ${nf}${nx.boss ? ' (boss)' : ''} : `, h('b', { style: { color: col } }, `${lab} ${Math.round(wc * 100)}%`))),
     hpBar(run.hp, st.maxHp),
     tr.length ? h('div', { style: { fontSize: '12px', color: 'var(--muted-ink)' } }, `${nx.name} : ${tr.map(t => TRAITS[t].name).join(', ')}. Techniques : ${curLoadout(nf).map(id => ACTIVES[id].name).join(', ') || 'aucune'}.`) : null));
-  items.push(stakeLine(run, true));
-  items.push(h('div', { class: 'decide' },
+  tail.append(stakeLine(run, true));
+  tail.append(h('div', { class: 'decide' },
     h('button', { class: 'btn btn-gold', onclick: () => { ov.close(); fp.destroy(); root.remove(); startFight(); } }, h('span', null, 'Continuer', h('small', null, `étage ${nf} · ${Math.round(wc * 100)}%`))),
     h('button', { class: 'btn btn-soul', onclick: () => { ov.close(); endRun('retreat'); Sfx.play('level'); leaveFight(fp, root); } }, h('span', null, 'Encaisser', h('small', null, `${fmt(run.xp)} XP · ${run.loot.length} obj.`)))));
-  items.push(h('button', { class: 'btn btn-ghost', onclick: () => { ov.close(); leaveFight(fp, root); } }, 'Voir l\'adversaire, changer de techniques'));
-  const ov = overlay(items, { dismiss: false });
+  tail.append(h('button', { class: 'btn btn-ghost', onclick: () => { ov.close(); leaveFight(fp, root); } }, 'Voir l\'adversaire, changer de techniques'));
   setTimeout(() => coach('stake'), 500);
+  };
+  const ov = overlay(items, { dismiss: false });
+  drawTail();
 }
 function showDeath(out, fp, root) {
   Sfx.play('death'); Music.set(null);

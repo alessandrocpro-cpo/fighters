@@ -28,7 +28,7 @@ function makeEnemy(floor, worldSeed) {
   if (boss && floor >= 20) nPets = Math.min(3, nPets + 1);
   for (let i = 0; i < nPets; i++) { const pt = makePet(r, floor, Math.min(2, rar()), r.weighted(PET_POOL)); pt.isNew = false; pets.push(pt); }
 
-  /* Ajuste les stats pour coller à la courbe (le boss garde son bonus x1.25 en plus) */
+  /* Ajuste les stats pour coller à la courbe (le boss garde son renfort BOSS_MUL en plus) */
   const ent = { base, level: floor, skills, boss: false };
   const target = targetPower(floor);
   for (let guard = 0; guard < 400; guard++) {

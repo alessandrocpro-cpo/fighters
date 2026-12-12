@@ -5,7 +5,7 @@ function h(tag, props, ...kids) {
     const v = props[k];
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const s in v) if (s.startsWith('--')) { if (v[s] != null) el.style.setProperty(s, v[s]); } else el.style[s] = v[s]; }
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'html') el.innerHTML = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -68,6 +68,7 @@ const ICONS = {
   t_balayage: '<path d="M3.5 15a9 9 0 0 1 17 0" fill="none" stroke-width="3.2"/><path d="M3.5 15a9 9 0 0 1 17 0" fill="none" stroke="#ffd84a" stroke-width="1.6"/><path d="M18 11.5l3 3.8-4.6.6z" fill="#ffd84a"/>',
   t_cri: '<path d="M5 8.5h4l5-4v15l-5-4H5z" fill="#ffd84a"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke-width="2"/>',
   t_soin: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="#5fd38a"/><path d="M12 10v6M9 13h6" stroke="#fff" stroke-width="2.2"/>',
+  phenix: '<path d="M12 21c-3.6-.6-6-3-6-6.2 0-1.5.5-2.8 1.3-3.8L3 4.5c3 .2 5.2 1.4 6.6 3.4L12 3l2.4 4.9C15.8 5.9 18 4.7 21 4.5L16.7 11c.8 1 1.3 2.3 1.3 3.8 0 3.2-2.4 5.6-6 6.2z" fill="#ff9a3c"/><path d="M12 18.5c-1.7-.6-2.6-1.8-2.6-3.4 0-1.7 1.3-2.7 2.6-4.6 1.3 1.9 2.6 2.9 2.6 4.6 0 1.6-.9 2.8-2.6 3.4z" fill="#ffe7a8" stroke-width="1.2"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3.5" fill="#efe4c8"/><circle cx="8.5" cy="8.5" r="1.4" fill="#1c130e"/><circle cx="15.5" cy="15.5" r="1.4" fill="#1c130e"/><circle cx="12" cy="12" r="1.4" fill="#1c130e"/>',
 };
 function icon(name, size) {

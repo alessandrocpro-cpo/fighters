@@ -4,11 +4,11 @@
 /* Les PV montent plus vite que les dégâts au fil de la tour : sans correction, un combat de fin de tour dure 3 fois
    plus longtemps qu'au début. Tous les coups d'un combat (les deux camps, familiers compris) sont multipliés selon
    l'étage : la durée reste stable, le rapport de forces et l'usure du run (PV perdus par combat) ne changent pas. */
-const DMG_SCALE = { from: 18, per: .018, max: 4 };
+const DMG_SCALE = { from: 26, per: .018, max: 4 };
 const dmgScale = floor => Math.min(DMG_SCALE.max, 1 + Math.max(0, (floor || 1) - DMG_SCALE.from) * DMG_SCALE.per);
 function makeUnit(id, side, st, hp, name, main) {
   return { id, side, st, main, name, hp: hp == null ? st.maxHp : Math.min(hp, st.maxHp), t: 0, hits: 0, usedSouffle: false, firstDone: false,
-    rage: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };
+    rage: 0, burn: 0, burnDmg: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };
 }
 
 function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
@@ -18,11 +18,16 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
   units.push(makeUnit('R', 'R', computeStats(enemy, enemy.equip), null, enemy.name, true));
   (enemy.pets || []).forEach((p, i) => units.push(makeUnit('R' + (i + 1), 'R', petStats(p), null, p.name, false)));
   const U = {}; for (const u of units) U[u.id] = u;
-  U.L.rage = 20;
+  /* Faveurs du run (src/25-faveurs.js) : 0 quand le héros ne l'a pas */
+  const B = heroEnt.boons || {}, bv = id => boonVal(B, id);
+  U.L.rage = Math.min(RAGE.max, 20 + bv('elan'));
+  if (bv('rempart')) { U.L.shield = bv('rempart'); U.L.shieldVal = .5; }
+  if (bv('meute')) for (const u of units) if (u.side === 'L' && !u.main) { u.st.dmg *= 1 + bv('meute'); u.st.maxHp = u.hp = Math.round(u.st.maxHp * (1 + bv('meute'))); }
+  let shock = bv('choc');
   const acts = {}; const lo = heroEnt.loadout || recommendLoadout(heroEnt, []);
   for (const id of lo) if (heroEnt.actives && heroEnt.actives[id]) acts[id] = heroEnt.actives[id];
   const G = dmgScale(enemy.level || enemy.floor);
-  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp, scale: G };
+  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp, scale: G, spent: [] };
   const alive = u => u.hp > 0;
   const snap = () => { const o = {}; for (const u of units) o[u.id] = Math.max(0, Math.round(u.hp)); return o; };
   F.snap = snap;
@@ -52,6 +57,10 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
       F.turns++;
       let atk = null; for (const u of units) if (alive(u) && (!atk || u.t < atk.t)) atk = u;
       atk.t += 100 / atk.st.speed;
+      if (atk.burn > 0) {
+        atk.burn--; const d = Math.min(atk.hp, atk.burnDmg); atk.hp -= d; events.push({ type: 'burn', who: atk.id, dmg: d, hp: snap() });
+        if (!alive(atk)) { if (!atk.main) { atk._downSent = true; events.push({ type: 'down', id: atk.id, hp: snap() }); } checkOver(); return { events, strike: null }; }
+      }
       if (atk.stunTurns > 0) { atk.stunTurns--; events.push({ type: 'stunned', who: atk.id, hp: snap() }); return { events, strike: null }; }
       if (atk.st.regen && atk.hp < atk.st.maxHp) { const h = Math.min(atk.st.regen, atk.st.maxHp - atk.hp); atk.hp += h; events.push({ type: 'regen', who: atk.id, heal: h, hp: snap() }); }
       F.cur = { atk, def: pickTarget(atk), n: 0, counter: false };
@@ -91,17 +100,28 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
       if (devast) { d *= devast; e.devast = true; atk.devastate = 0; }
       if (atk.id === 'L' && input.perfect) { d *= PERFECT_MULT; e.perfect = true; }
       if (def.id === 'L' && input.parry && p.dangerous) { d *= PARRY_MULT; e.parried = true; }
+      if (bv('pacte')) { if (atk.id === 'L') d *= 1 + bv('pacte'); else if (def.id === 'L') d *= 1 + bv('pacte') * PACT_COST; }
       if (def.shield > 0) { d *= 1 - def.shieldVal; def.shield--; e.shielded = true; }
       let arm = def.st.armor * (1 - atk.st.pierce);
       if (atk.pierceN > 0) { arm = 0; atk.pierceN--; e.pierce = true; }
       d *= 1 - arm / (arm + 50);
       d = Math.max(1, Math.round(d));
       def.hp -= d; e.dmg = d;
+      if (atk.id === 'L') {
+        if (bv('executeur') && def.hp > 0 && def.hp / def.st.maxHp < bv('executeur')) { def.hp = 0; e.exec = true; }
+        if (bv('braise') && p.crit && def.hp > 0) { def.burn = 3; def.burnDmg = Math.max(1, Math.round(def.st.maxHp * bv('braise'))); e.ignite = true; }
+        if (shock && def.main && def.hp > 0) { def.stunTurns += shock; shock = 0; e.stun = true; }
+      }
       if (atk.st.stun && def.hp > 0 && p.rStun < atk.st.stun) { def.t += 70 / def.st.speed; e.stun = true; }
       if (atk.st.lifesteal) { const h = Math.round(d * atk.st.lifesteal); if (h > 0) { atk.hp = Math.min(atk.st.maxHp, atk.hp + h); e.heal = h; } }
+      if (e.perfect && bv('lamevive')) { const h = Math.min(atk.st.maxHp - atk.hp, Math.round(atk.st.maxHp * bv('lamevive'))); if (h > 0) { atk.hp += h; e.heal = (e.heal || 0) + h; } }
       if (def.st.thorns && def.hp > 0) { const t = Math.max(1, Math.round(d * def.st.thorns)); atk.hp -= t; e.thorns = t; }
+      if (e.parried && bv('contre') && def.hp > 0) { const t = Math.max(1, Math.round(d / PARRY_MULT * bv('contre'))); atk.hp -= t; e.thorns = (e.thorns || 0) + t; e.reflect = true; }
       if (def.id === 'L') U.L.rage = Math.min(RAGE.max, U.L.rage + RAGE.onHit);
       e.hp = snap(); events.push(e);
+      if (!alive(U.L) && bv('phenix') && !F.spent.includes('phenix')) {
+        F.spent.push('phenix'); U.L.hp = Math.round(U.L.st.maxHp * bv('phenix')); events.push({ type: 'boon', id: 'phenix', who: 'L', heal: U.L.hp, hp: snap() });
+      }
       if (def.hp <= 0 && !def.main && !def._downSent) { def._downSent = true; events.push({ type: 'down', id: def.id, hp: snap() }); }
       if (atk.hp <= 0 && !atk.main && !atk._downSent) { atk._downSent = true; events.push({ type: 'down', id: atk.id, hp: snap() }); }
       if (def.hp > 0 && !def.usedSouffle && def.st.skills.includes('souffle') && def.hp / def.st.maxHp < .3) {
@@ -164,7 +184,7 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
     return out;
   };
   F.info = () => { const o = {}; for (const u of units) o[u.id] = { max: u.st.maxHp, name: u.name, main: u.main }; o.L.start = F.startHp; return o; };
-  F.result = events => ({ events, winner: F.winner, heroHp: Math.max(0, Math.round(U.L.hp)), units: F.info() });
+  F.result = events => ({ events, winner: F.winner, heroHp: Math.max(0, Math.round(U.L.hp)), units: F.info(), spent: F.spent });
   /* Termine le combat en automatique (bouton Passer) et renvoie les événements restants */
   F.runAuto = () => {
     const evs = [];

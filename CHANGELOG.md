@@ -2,6 +2,34 @@
 
 Règle : chaque version livrée part en même temps sur la page de test Claude (artefact) et sur GitHub : push sur `main` et `release` (GitHub Pages), plus un tag git `vX.Y.Z`. Chaque version incrémente `GAME_VERSION` (src/00-core.js) et ajoute une entrée ici.
 
+## 0.11.0 — release publique (2026-12-12)
+Faveurs : des choix pendant le run, et une vraie raison de continuer.
+
+Faveurs
+- Après la 1re victoire puis toutes les 2 victoires, choisir une faveur parmi trois : toujours une d'attaque, une de défense et une de soutien. Elles durent jusqu'à la fin du run
+- 14 faveurs (`src/25-faveurs.js`), avec un rang 2 pour toutes sauf Phénix :
+  - Attaque : Élan, Exécuteur, Braise, Onde de choc, Pacte de sang, Chef de meute (proposée seulement avec un familier)
+  - Défense : Rempart, Renvoi, Lame vive, Phénix
+  - Soutien : Festin, Alchimie, Avarice, Flair
+- Chaque faveur prise ajoute aussi +20 % d'XP aux victoires suivantes du run (`BOON_XP`)
+- La proposition est enregistrée : recharger la page ne la change pas
+- Les chances de victoire affichées tiennent compte des faveurs. Rappel des faveurs actives en combat, en pause et sur l'écran de la Tour ; carte de tutoriel à la première proposition
+
+Équilibrage
+- Boss : renfort de base de +25 % à +35 % (PV et dégâts) pour compenser les faveurs ; le supplément de fin de tour est réduit d'autant, le boss 100 garde sa difficulté (`BOSS_MUL`, `BOSS_LATE`)
+- Durée des combats : les dégâts sont multipliés à partir de l'étage 26 au lieu de 18 (`DMG_SCALE`)
+- Mesuré (bots, faveurs prises au hasard) : pousser au moins 4 combats rapporte plus d'XP par minute que d'encaisser après 1 ou 2 combats à 5 portails sur 6, contre 1 sur 6 sans faveurs ; étage 100 en 8 h environ de jeu automatique au lieu de 11 à 13 h ; boss 100 : environ 75 % en automatique, 96 % pour un joueur moyen
+- Écarts connus : première mort d'un nouveau joueur vers 2 minutes, portail 81 encore meilleur en encaissant après 2 combats, boss 20 à 40 un peu plus faciles qu'avant, combats un peu sous 25 s à quelques étages (15, 25, 35, 50, 65)
+
+Corrections d'affichage
+- Sac : le fond coloré des objets selon leur rareté ne s'affichait pas
+- Étiquette « Record » illisible sur l'écran de victoire
+
+Outils
+- `runcheck.mjs` et `rpgcheck.mjs` jouent avec les faveurs ; l'option `sans` permet de comparer
+
+Testé dans Chrome (téléphone portrait et paysage, petit téléphone, tablette simulés) : 4 runs de 24 victoires joués par l'interface, une partie commencée en 0.10 reprise sans erreur. Pas essayé sur un vrai téléphone.
+
 ## 0.10.1 — release publique (2026-12-12)
 Deux corrections trouvées pendant l'audit roguelite. Aucun changement d'équilibrage.
 - Écran « LEVEL UP » : il restait parfois vide (première image datée d'avant le début de l'animation, rayon de cercle négatif). Présent depuis au moins la 0.9.2, 1 fois sur 24 à la mesure

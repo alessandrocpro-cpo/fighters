@@ -174,5 +174,6 @@ const TRAITS = {
 const ACTIVE_IDS = Object.keys(ACTIVES);
 const RAGE = { onStrike: 9, onHit: 13, max: 100 };
 const PERFECT_MULT = 1.5, PARRY_MULT = .3;
-const BOSS_LATE = { from: 60, per: .01 }; // boss d'après l'étage 60 : au boss 100, dégâts x1,6 et PV x1,2 en plus du +25 % habituel
+const BOSS_MUL = 1.35; // PV et dégâts de tous les boss
+const BOSS_LATE = { from: 60, per: .008 }; // boss d'après l'étage 60 : au boss 100, dégâts x1,48 et PV x1,16 en plus du renfort de base (+35 %)
 const TP_EVERY = 2; // 1 point de technique au niveau 1, puis tous les 2 niveaux

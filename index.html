@@ -504,6 +504,40 @@ h1, h2, h3 { margin: 0; font-family: var(--f-display); font-weight: 400; letter-
   .lvtap { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 
+/* ---------- Faveurs du run ---------- */
+.boons { display: flex; flex-direction: column; gap: 8px; }
+.boons-h { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.boons-h b { font-family: var(--f-display); font-weight: 400; font-size: 22px; color: var(--butter); }
+.boons-h small { font-size: 13px; color: var(--muted); }
+.boon { position: relative; display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: center; width: 100%; min-height: 70px; padding: 10px 12px; text-align: left; color: var(--text); background: var(--surface-2); border-radius: 14px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bc) 45%, transparent); animation: pop .4s backwards; transition: transform .12s, background .12s; }
+.boon:hover { background: var(--surface-3); }
+.boon:active { transform: scale(.98); }
+.boon:focus-visible { outline: 2px solid var(--bc); outline-offset: 2px; }
+.bico { display: inline-grid; place-items: center; flex: none; color: var(--bc); }
+.boon .bico { width: 46px; height: 46px; border-radius: 12px; background: color-mix(in srgb, var(--bc) 18%, transparent); }
+.boon-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.boon-t b { display: flex; align-items: baseline; gap: 8px; padding-right: 66px; font-family: var(--f-ui); font-weight: 700; font-size: 17px; line-height: 1.15; }
+.boon-t em { font-style: normal; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--butter); color: var(--on); }
+.boon-t > span { font-size: 14px; line-height: 1.35; color: var(--text); opacity: .88; }
+.boon-c { position: absolute; top: 11px; right: 12px; font-family: var(--f-ui); font-weight: 700; font-size: 12px; color: var(--bc); }
+.boonstrip { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.boonstrip > span { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(24,26,40,.88); }
+.boonstrip i { position: absolute; right: -2px; bottom: -3px; padding: 0 3px; font: 700 10px/13px var(--f-ui); border-radius: 5px; background: var(--butter); color: var(--on); }
+.fight > .boonstrip { position: absolute; z-index: 2; top: calc(78px + env(safe-area-inset-top, 0px)); left: 8px; max-width: calc(100% - 70px); justify-content: flex-start; pointer-events: none; }
+.boonl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.35; }
+.boonl .row { align-items: flex-start; gap: 8px; }
+.boonl b { font-family: var(--f-ui); }
+.boonbtn { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; color: var(--text); text-align: left; }
+.boonbtn .boonstrip { justify-content: flex-start; }
+.boonbtn .boonstrip > span { background: var(--surface-2); }
+@media (orientation: landscape) and (max-height: 559px) and (min-width: 560px) {
+  .boons { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .boons-h { grid-column: 1 / -1; }
+  .boon { grid-template-columns: 1fr; align-content: start; gap: 6px; }
+  .boon .bico { width: 38px; height: 38px; }
+  .boon-t b { padding-right: 0; }
+}
+
 </style>
 </head>
 <body>
@@ -511,7 +545,7 @@ h1, h2, h3 { margin: 0; font-family: var(--f-display); font-weight: 400; letter-
 <script>
 /* ---- 00-core.js ---- */
 'use strict';
-const GAME_VERSION = '0.10.1'; // incrémenté à chaque release (voir CHANGELOG.md)
+const GAME_VERSION = '0.11.0'; // incrémenté à chaque release (voir CHANGELOG.md)
 /* ===== CORE : utilitaires partagés (logique + rendu) ===== */
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -736,7 +770,8 @@ const TRAITS = {
 const ACTIVE_IDS = Object.keys(ACTIVES);
 const RAGE = { onStrike: 9, onHit: 13, max: 100 };
 const PERFECT_MULT = 1.5, PARRY_MULT = .3;
-const BOSS_LATE = { from: 60, per: .01 }; // boss d'après l'étage 60 : au boss 100, dégâts x1,6 et PV x1,2 en plus du +25 % habituel
+const BOSS_MUL = 1.35; // PV et dégâts de tous les boss
+const BOSS_LATE = { from: 60, per: .008 }; // boss d'après l'étage 60 : au boss 100, dégâts x1,48 et PV x1,16 en plus du renfort de base (+35 %)
 const TP_EVERY = 2; // 1 point de technique au niveau 1, puis tous les 2 niveaux
 
 /* ---- 20-character.js ---- */
@@ -761,10 +796,10 @@ function computeStats(ent, equip) {
   const wDmg = equip.weapon ? equip.weapon.dmg : W.dmg;
   const A = equip.armor ? ARMORS[equip.armor.base] : null;
   const has = id => ent.skills.includes(id);
-  // boss : +25 %, puis de plus en plus dangereux à partir de l'étage 60 (sommet très dur mais faisable, façon souls-like) :
+  // boss : +35 % (les faveurs du run aident le héros), puis de plus en plus dangereux à partir de l'étage 60 (sommet très dur mais faisable, façon souls-like) :
   // le renfort porte surtout sur les dégâts (il faut parer), peu sur les PV (le combat ne s'éternise pas)
   const late = ent.boss ? Math.max(0, (ent.level || 0) - BOSS_LATE.from) * BOSS_LATE.per : 0;
-  const bossMul = ent.boss ? 1.25 * (1 + late * .5) : 1, bossDmg = ent.boss ? 1.25 * (1 + late * 1.5) : 1;
+  const bossMul = ent.boss ? BOSS_MUL * (1 + late * .5) : 1, bossDmg = ent.boss ? BOSS_MUL * (1 + late * 1.5) : 1;
 
   const st = {
     ...s,
@@ -887,6 +922,47 @@ function recommendLoadout(hero, traits) {
   return learned.sort((a, b) => score(b) - score(a)).slice(0, activeSlots(hero.level));
 }
 
+/* ---- 25-faveurs.js ---- */
+/* ===== FAVEURS : bonus choisis pendant le run, perdus quand il se termine =====
+   Dès la 1re victoire puis toutes les BOON_EVERY victoires, le joueur en garde une parmi trois : toujours une d'attaque, une de défense et
+   une de soutien. Déjà possédée, une faveur peut revenir au rang 2. Chacune change une règle du combat ou du run.
+   Ajouter une faveur = une ligne ici + son effet dans createFight (combat) ou applyOutcome / drink (run). */
+const BOON_EVERY = 2;
+const BOON_XP = .2; // chaque faveur prise dans le run augmente aussi l'XP des victoires suivantes : c'est ce qui rend « continuer » payant
+const boonDue = wins => wins % BOON_EVERY === 1 % BOON_EVERY;
+const fr = v => v.toString().replace('.', ',');
+const BOONS = {
+  // attaque
+  elan:     { cat: 'atk', ic: 'bolt',       name: 'Élan',        val: [30, 55],   desc: v => `Commence chaque combat avec ${v} de rage en plus.` },
+  executeur:{ cat: 'atk', ic: 'skull',      name: 'Exécuteur',   val: [.12, .18], desc: v => `Tes coups achèvent tout adversaire sous ${pct(v)} de ses PV.` },
+  braise:   { cat: 'atk', ic: 'flame',      name: 'Braise',      val: [.06, .09],desc: v => `Tes critiques enflamment : ${pct(v)} des PV max perdus à chacun de ses 3 prochains tours.` },
+  choc:     { cat: 'atk', ic: 't_cri',      name: 'Onde de choc',val: [1, 2],     desc: v => `Ton premier coup qui touche étourdit l'adversaire ${v > 1 ? v + ' tours' : '1 tour'}.` },
+  pacte:    { cat: 'atk', ic: 'sk_soif',    name: 'Pacte de sang',val: [.35, .6], desc: v => `Tu infliges ${pct(v)} de dégâts en plus, mais tu en reçois ${pct(v * PACT_COST)} de plus.` },
+  meute:    { cat: 'atk', ic: 'paw',        name: 'Chef de meute',val: [1.5, 2.5], pets: true, desc: v => `Tes familiers ont ${pct(v)} de dégâts et de PV en plus.` },
+  // défense
+  rempart:  { cat: 'def', ic: 'shield',     name: 'Rempart',     val: [2, 3],     desc: v => `À chaque combat, les ${v} premiers coups que tu reçois perdent la moitié de leurs dégâts.` },
+  contre:   { cat: 'def', ic: 'sk_riposte', name: 'Renvoi',      val: [.6, 1],    desc: v => `Une parade réussie renvoie ${pct(v)} du coup à l'attaquant.` },
+  lamevive: { cat: 'def', ic: 'epee',       name: 'Lame vive',   val: [.045, .07], desc: v => `Chaque coup parfait te rend ${pct(v)} de tes PV max.` },
+  phenix:   { cat: 'def', ic: 'phenix',     name: 'Phénix',      val: [.3],       desc: v => `Une fois : au lieu de tomber, tu te relèves avec ${pct(v)} de tes PV.` },
+  // soutien
+  festin:   { cat: 'sup', ic: 'heart',      name: 'Festin',      val: [.12, .22], desc: v => `Chaque victoire te rend ${pct(v)} de PV en plus.` },
+  alchimie: { cat: 'sup', ic: 'flask',      name: 'Alchimie',    val: [.65, .9],  desc: v => `Une fiole tout de suite, et boire rend ${pct(v)} de tes PV au lieu de ${pct(FLASK_HEAL)}.` },
+  avarice:  { cat: 'sup', ic: 'xp',         name: 'Avarice',     val: [.3, .6],   desc: v => `Chaque victoire rapporte ${pct(v)} d'XP en plus.` },
+  flair:    { cat: 'sup', ic: 'bag',        name: 'Flair',       val: [.3, .55],  desc: v => `${pct(v)} de chances en plus de trouver un objet à chaque étage normal.` },
+};
+const BOON_IDS = Object.keys(BOONS);
+const BOON_CATS = { atk: { name: 'Attaque', col: '#ffb994' }, def: { name: 'Défense', col: '#9cc9ff' }, sup: { name: 'Soutien', col: '#94e2bd' } };
+const FLASK_HEAL = .4, PACT_COST = .4; // part des PV rendue par une fiole ; contrepartie du Pacte de sang
+/* Valeur de la faveur possédée (0 si absente) */
+const boonVal = (boons, id) => { const n = boons && boons[id] || 0; return n ? BOONS[id].val[n - 1] : 0; };
+/* Trois propositions, une par famille ; une famille épuisée laisse sa place aux autres. r = tirage reproductible. */
+function rollBoons(boons, r, hasPets) {
+  const open = r.shuffle(BOON_IDS.filter(id => ((boons && boons[id]) || 0) < BOONS[id].val.length && (hasPets || !BOONS[id].pets)));
+  const out = Object.keys(BOON_CATS).map(c => open.find(id => BOONS[id].cat === c)).filter(Boolean);
+  for (const id of open) if (out.length < 3 && !out.includes(id)) out.push(id);
+  return out;
+}
+
 /* ---- 30-loot.js ---- */
 /* ===== BUTIN : génération d'objets ===== */
 function rollRarity(r, floor, boss) {
@@ -992,7 +1068,7 @@ function makeEnemy(floor, worldSeed) {
   if (boss && floor >= 20) nPets = Math.min(3, nPets + 1);
   for (let i = 0; i < nPets; i++) { const pt = makePet(r, floor, Math.min(2, rar()), r.weighted(PET_POOL)); pt.isNew = false; pets.push(pt); }
 
-  /* Ajuste les stats pour coller à la courbe (le boss garde son bonus x1.25 en plus) */
+  /* Ajuste les stats pour coller à la courbe (le boss garde son renfort BOSS_MUL en plus) */
   const ent = { base, level: floor, skills, boss: false };
   const target = targetPower(floor);
   for (let guard = 0; guard < 400; guard++) {
@@ -1023,11 +1099,11 @@ function makeEnemy(floor, worldSeed) {
 /* Les PV montent plus vite que les dégâts au fil de la tour : sans correction, un combat de fin de tour dure 3 fois
    plus longtemps qu'au début. Tous les coups d'un combat (les deux camps, familiers compris) sont multipliés selon
    l'étage : la durée reste stable, le rapport de forces et l'usure du run (PV perdus par combat) ne changent pas. */
-const DMG_SCALE = { from: 18, per: .018, max: 4 };
+const DMG_SCALE = { from: 26, per: .018, max: 4 };
 const dmgScale = floor => Math.min(DMG_SCALE.max, 1 + Math.max(0, (floor || 1) - DMG_SCALE.from) * DMG_SCALE.per);
 function makeUnit(id, side, st, hp, name, main) {
   return { id, side, st, main, name, hp: hp == null ? st.maxHp : Math.min(hp, st.maxHp), t: 0, hits: 0, usedSouffle: false, firstDone: false,
-    rage: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };
+    rage: 0, burn: 0, burnDmg: 0, shield: 0, shieldVal: 0, stunTurns: 0, devastate: 0, weak: false, pierceN: 0 };
 }
 
 function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
@@ -1037,11 +1113,16 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
   units.push(makeUnit('R', 'R', computeStats(enemy, enemy.equip), null, enemy.name, true));
   (enemy.pets || []).forEach((p, i) => units.push(makeUnit('R' + (i + 1), 'R', petStats(p), null, p.name, false)));
   const U = {}; for (const u of units) U[u.id] = u;
-  U.L.rage = 20;
+  /* Faveurs du run (src/25-faveurs.js) : 0 quand le héros ne l'a pas */
+  const B = heroEnt.boons || {}, bv = id => boonVal(B, id);
+  U.L.rage = Math.min(RAGE.max, 20 + bv('elan'));
+  if (bv('rempart')) { U.L.shield = bv('rempart'); U.L.shieldVal = .5; }
+  if (bv('meute')) for (const u of units) if (u.side === 'L' && !u.main) { u.st.dmg *= 1 + bv('meute'); u.st.maxHp = u.hp = Math.round(u.st.maxHp * (1 + bv('meute'))); }
+  let shock = bv('choc');
   const acts = {}; const lo = heroEnt.loadout || recommendLoadout(heroEnt, []);
   for (const id of lo) if (heroEnt.actives && heroEnt.actives[id]) acts[id] = heroEnt.actives[id];
   const G = dmgScale(enemy.level || enemy.floor);
-  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp, scale: G };
+  const F = { units, U, over: false, winner: null, turns: 0, cur: null, pending: null, actives: acts, startHp: U.L.hp, scale: G, spent: [] };
   const alive = u => u.hp > 0;
   const snap = () => { const o = {}; for (const u of units) o[u.id] = Math.max(0, Math.round(u.hp)); return o; };
   F.snap = snap;
@@ -1071,6 +1152,10 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
       F.turns++;
       let atk = null; for (const u of units) if (alive(u) && (!atk || u.t < atk.t)) atk = u;
       atk.t += 100 / atk.st.speed;
+      if (atk.burn > 0) {
+        atk.burn--; const d = Math.min(atk.hp, atk.burnDmg); atk.hp -= d; events.push({ type: 'burn', who: atk.id, dmg: d, hp: snap() });
+        if (!alive(atk)) { if (!atk.main) { atk._downSent = true; events.push({ type: 'down', id: atk.id, hp: snap() }); } checkOver(); return { events, strike: null }; }
+      }
       if (atk.stunTurns > 0) { atk.stunTurns--; events.push({ type: 'stunned', who: atk.id, hp: snap() }); return { events, strike: null }; }
       if (atk.st.regen && atk.hp < atk.st.maxHp) { const h = Math.min(atk.st.regen, atk.st.maxHp - atk.hp); atk.hp += h; events.push({ type: 'regen', who: atk.id, heal: h, hp: snap() }); }
       F.cur = { atk, def: pickTarget(atk), n: 0, counter: false };
@@ -1110,17 +1195,28 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
       if (devast) { d *= devast; e.devast = true; atk.devastate = 0; }
       if (atk.id === 'L' && input.perfect) { d *= PERFECT_MULT; e.perfect = true; }
       if (def.id === 'L' && input.parry && p.dangerous) { d *= PARRY_MULT; e.parried = true; }
+      if (bv('pacte')) { if (atk.id === 'L') d *= 1 + bv('pacte'); else if (def.id === 'L') d *= 1 + bv('pacte') * PACT_COST; }
       if (def.shield > 0) { d *= 1 - def.shieldVal; def.shield--; e.shielded = true; }
       let arm = def.st.armor * (1 - atk.st.pierce);
       if (atk.pierceN > 0) { arm = 0; atk.pierceN--; e.pierce = true; }
       d *= 1 - arm / (arm + 50);
       d = Math.max(1, Math.round(d));
       def.hp -= d; e.dmg = d;
+      if (atk.id === 'L') {
+        if (bv('executeur') && def.hp > 0 && def.hp / def.st.maxHp < bv('executeur')) { def.hp = 0; e.exec = true; }
+        if (bv('braise') && p.crit && def.hp > 0) { def.burn = 3; def.burnDmg = Math.max(1, Math.round(def.st.maxHp * bv('braise'))); e.ignite = true; }
+        if (shock && def.main && def.hp > 0) { def.stunTurns += shock; shock = 0; e.stun = true; }
+      }
       if (atk.st.stun && def.hp > 0 && p.rStun < atk.st.stun) { def.t += 70 / def.st.speed; e.stun = true; }
       if (atk.st.lifesteal) { const h = Math.round(d * atk.st.lifesteal); if (h > 0) { atk.hp = Math.min(atk.st.maxHp, atk.hp + h); e.heal = h; } }
+      if (e.perfect && bv('lamevive')) { const h = Math.min(atk.st.maxHp - atk.hp, Math.round(atk.st.maxHp * bv('lamevive'))); if (h > 0) { atk.hp += h; e.heal = (e.heal || 0) + h; } }
       if (def.st.thorns && def.hp > 0) { const t = Math.max(1, Math.round(d * def.st.thorns)); atk.hp -= t; e.thorns = t; }
+      if (e.parried && bv('contre') && def.hp > 0) { const t = Math.max(1, Math.round(d / PARRY_MULT * bv('contre'))); atk.hp -= t; e.thorns = (e.thorns || 0) + t; e.reflect = true; }
       if (def.id === 'L') U.L.rage = Math.min(RAGE.max, U.L.rage + RAGE.onHit);
       e.hp = snap(); events.push(e);
+      if (!alive(U.L) && bv('phenix') && !F.spent.includes('phenix')) {
+        F.spent.push('phenix'); U.L.hp = Math.round(U.L.st.maxHp * bv('phenix')); events.push({ type: 'boon', id: 'phenix', who: 'L', heal: U.L.hp, hp: snap() });
+      }
       if (def.hp <= 0 && !def.main && !def._downSent) { def._downSent = true; events.push({ type: 'down', id: def.id, hp: snap() }); }
       if (atk.hp <= 0 && !atk.main && !atk._downSent) { atk._downSent = true; events.push({ type: 'down', id: atk.id, hp: snap() }); }
       if (def.hp > 0 && !def.usedSouffle && def.st.skills.includes('souffle') && def.hp / def.st.maxHp < .3) {
@@ -1183,7 +1279,7 @@ function createFight(heroEnt, heroEquip, heroPets, heroHp, enemy, seed) {
     return out;
   };
   F.info = () => { const o = {}; for (const u of units) o[u.id] = { max: u.st.maxHp, name: u.name, main: u.main }; o.L.start = F.startHp; return o; };
-  F.result = events => ({ events, winner: F.winner, heroHp: Math.max(0, Math.round(U.L.hp)), units: F.info() });
+  F.result = events => ({ events, winner: F.winner, heroHp: Math.max(0, Math.round(U.L.hp)), units: F.info(), spent: F.spent });
   /* Termine le combat en automatique (bouton Passer) et renvoie les événements restants */
   F.runAuto = () => {
     const evs = [];
@@ -2976,6 +3072,13 @@ class FightPlayer {
       await this.wait(500);
     } else if (e.type === 'regen') { const v = this.v[e.who]; this.num(v.x + 12, this.top(v) + 8, '+' + e.heal, 'green', 16); }
     else if (e.type === 'stunned') { const v = this.v[e.who]; v.stun = 1.2; this.text(v.x, this.top(v) - 20, 'SONNÉ', '#ffdb8f', 15, -.02); this.log(`${v.name} est sonné et perd son tour.`, e.who[0]); await this.wait(420); }
+    else if (e.type === 'burn') { const v = this.v[e.who]; v.flash = .5; this.burst(v.x, this.chest(v), '#ff8a3c', 14); this.num(v.x - 14, this.top(v) + 8, '-' + e.dmg, 'orange', 20); this.log(`${v.name} brûle (${e.dmg}).`, e.who[0]); await this.wait(160); }
+    else if (e.type === 'boon') { // Phénix : le héros se relève
+      const v = this.v[e.who], col = '#ff9a3c'; v.glow = 1; Sfx.play('level'); setPose(v, 'victory', 8); v.expr = 'grin';
+      this.hitstop(160); this.slowmo(.35, 420); this.pillar(v, col); this.ring(v, col); setTimeout(() => this.ring(v, '#ffe7a8'), 120); this.flash(col, .3, 480); this.burst(v.x, this.chest(v), '#ffdb8f', 26);
+      this.num(v.x - 34, this.top(v) + 46, '+' + e.heal, 'green', 32); this.call(BOONS[e.id].name.toUpperCase(), 'Tu te relèves !', '#ffb45a', 1500);
+      this.log(`${v.name} renaît (+${e.heal} PV).`, e.who[0]); await this.wait(1000); setPose(v, 'idle', 10); v.expr = 'neutral';
+    }
     else if (e.type === 'active') await this.playActive(e);
   }
   async playActive(e) {
@@ -3075,6 +3178,9 @@ class FightPlayer {
         this.call('DÉVASTATEUR', 'Coup chargé, impossible à esquiver', '#ffb994'); this.slowmo(.3, 260); this.emblem(D, 'devaste', '#ffb994', true); this.ring(D, '#ffb994');
       } else if (e.crit) { this.hitstop(60); this.flash('#ffffff', .14, 160); this.slowmo(.35, 180); }
       if (e.pierce) { this.text(D.x, this.top(D) - 58, 'ARMURE IGNORÉE', '#cfd6de', 14, -.02); this.burst(hx, hy, '#cfd6de', 12); this.emblem(D, 'brise', '#cfd6de', true); }
+      if (e.ignite) { this.burst(hx, hy, '#ff8a3c', 18); this.text(D.x, this.top(D) - 72, 'ENFLAMMÉ', '#ff9a3c', 14, -.02); }
+      if (e.exec) { this.text(D.x, this.top(D) - 60, 'EXÉCUTION', '#ff9b9b', 22, -.02); this.shake(9); this.rays(D, '#ff9b9b'); Sfx.play('ko'); }
+      if (e.reflect) { this.text(A.x, this.top(A) - 30, 'RENVOI', '#9cc9ff', 15, -.02); this.burst(A.x, this.chest(A), '#9cc9ff', 12); }
       if (e.heal) this.num(A.x, this.top(A) + 4, '+' + e.heal, 'green', 20);
       if (e.thorns) { A.flash = .7; this.num(A.x, this.top(A), '-' + e.thorns, 'hurt', 19); }
       if (e.stun) { D.stun = 1.6; this.text(D.x, this.top(D) - 44, 'ÉTOURDI', '#ffdb8f', 14, -.02); }
@@ -3183,6 +3289,7 @@ const Sfx = {
       else if (name === 'xp' || name === 'soul') { [784, 988, 1319].forEach((f, i) => this._tone(f, .22, 'sine', .1, null, i * .07)); }
       else if (name === 'level') { [392, 523, 659, 784, 1046].forEach((f, i) => this._tone(f, .3, 'triangle', .14, null, i * .08)); }
       else if (name === 'death') { this._tone(220, 1.4, 'sawtooth', .08, 55); this._tone(165, 1.6, 'sine', .25, 40); }
+      else if (name === 'boon') { [440, 554, 659, 880].forEach((f, i) => this._tone(f, .5, 'sine', .11, null, i * .07)); this._tone(1760, .6, 'triangle', .04, null, .28); this._noise(.5, 4200, 3, .12, 7000); }
       else if (name === 'tap') this._tone(660, .05, 'triangle', .06);
       else if (name === 'perfect') { [988, 1319, 1760].forEach((f, i) => this._tone(f, .16, 'triangle', .13, null, i * .045)); this._noise(.1, 5000, 2, .25); }
       else if (name === 'good') this._tone(880, .12, 'triangle', .1);
@@ -3388,7 +3495,7 @@ function h(tag, props, ...kids) {
     const v = props[k];
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const s in v) if (s.startsWith('--')) { if (v[s] != null) el.style.setProperty(s, v[s]); } else el.style[s] = v[s]; }
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'html') el.innerHTML = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -3451,6 +3558,7 @@ const ICONS = {
   t_balayage: '<path d="M3.5 15a9 9 0 0 1 17 0" fill="none" stroke-width="3.2"/><path d="M3.5 15a9 9 0 0 1 17 0" fill="none" stroke="#ffd84a" stroke-width="1.6"/><path d="M18 11.5l3 3.8-4.6.6z" fill="#ffd84a"/>',
   t_cri: '<path d="M5 8.5h4l5-4v15l-5-4H5z" fill="#ffd84a"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke-width="2"/>',
   t_soin: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="#5fd38a"/><path d="M12 10v6M9 13h6" stroke="#fff" stroke-width="2.2"/>',
+  phenix: '<path d="M12 21c-3.6-.6-6-3-6-6.2 0-1.5.5-2.8 1.3-3.8L3 4.5c3 .2 5.2 1.4 6.6 3.4L12 3l2.4 4.9C15.8 5.9 18 4.7 21 4.5L16.7 11c.8 1 1.3 2.3 1.3 3.8 0 3.2-2.4 5.6-6 6.2z" fill="#ff9a3c"/><path d="M12 18.5c-1.7-.6-2.6-1.8-2.6-3.4 0-1.7 1.3-2.7 2.6-4.6 1.3 1.9 2.6 2.9 2.6 4.6 0 1.6-.9 2.8-2.6 3.4z" fill="#ffe7a8" stroke-width="1.2"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3.5" fill="#efe4c8"/><circle cx="8.5" cy="8.5" r="1.4" fill="#1c130e"/><circle cx="15.5" cy="15.5" r="1.4" fill="#1c130e"/><circle cx="12" cy="12" r="1.4" fill="#1c130e"/>',
 };
 function icon(name, size) {
@@ -3625,14 +3733,22 @@ function curLoadout(f) {
   const en = enemyAt(f);
   return recommendLoadout(S.hero, enemyTraits(en, heroStats()));
 }
-const heroFor = f => Object.assign({}, S.hero, { loadout: curLoadout(f) });
+const heroFor = f => Object.assign({}, S.hero, { loadout: curLoadout(f), boons: S.run ? S.run.boons : null });
 const startFloor = () => S.portals.includes(S._portalSel) ? S._portalSel : Math.max(...S.portals);
 
 /* ---------- Run rogue-lite ---------- */
 function startRun(from) {
-  S.run = { start: from, floor: from, hp: heroStats().maxHp, flasks: 3, xp: 0, loot: [], wins: 0 };
+  S.run = { start: from, floor: from, hp: heroStats().maxHp, flasks: 3, xp: 0, loot: [], wins: 0, boons: {}, taken: 0, offer: null, seed: (Math.random() * 2 ** 31) | 0 };
   S.lastRun = null; S.stats.runs++; save();
 }
+/* Faveur choisie parmi les trois proposées (la proposition est enregistrée : recharger la page ne la change pas) */
+function takeBoon(id) {
+  const run = S.run; if (!run || !run.offer || !run.offer.includes(id)) return false;
+  run.boons = run.boons || {}; run.boons[id] = (run.boons[id] || 0) + 1; run.taken = (run.taken || 0) + 1; run.offer = null;
+  if (id === 'alchimie') run.flasks = Math.min(3, run.flasks + 1);
+  save(); return true;
+}
+const flaskHeal = () => boonVal(S.run && S.run.boons, 'alchimie') || FLASK_HEAL;
 function secureLoot() {
   const run = S.run; let overflow = 0;
   for (const it of run.loot) { S.inv.push(it); note(it); }
@@ -3654,6 +3770,7 @@ function endRun(reason) {
   if (S.autoAlloc && S.hero.points) { alloc = { str: 0, agi: 0, spd: 0, end: 0 }; autoAlloc(S.hero.points); for (const k of STAT_KEYS) S.hero.base[k] += alloc[k]; S.hero.points = 0; alloc = null; }
   save();
 }
+const winXp = floor => Math.round(xpReward(floor) * (1 + heroStats().xpBonus + boonVal(S.run && S.run.boons, 'avarice') + BOON_XP * ((S.run && S.run.taken) || 0)));
 function applyOutcome(en, res) {
   const run = S.run, floor = run.floor, st = heroStats();
   S.stats.fights++;
@@ -3661,14 +3778,16 @@ function applyOutcome(en, res) {
   run.xp += out.orbXp;
   if (!out.win) { S.stats.deaths++; out.lostLoot = run.loot.length; endRun('death'); return out; }
   S.stats.wins++; run.wins++;
-  out.xp = Math.round(xpReward(floor) * (1 + st.xpBonus)); run.xp += out.xp;
-  out.loot = lootForFloor(rnd(), floor, en.boss, 0);
+  for (const id of res.spent || []) if (run.boons) delete run.boons[id];
+  out.xp = winXp(floor); run.xp += out.xp;
+  out.loot = lootForFloor(rnd(), floor, en.boss, boonVal(run.boons, 'flair'));
   run.loot.push(...out.loot);
-  out.healed = Math.min(st.maxHp - res.heroHp, Math.round(st.maxHp * WIN_HEAL));
+  out.healed = Math.min(st.maxHp - res.heroHp, Math.round(st.maxHp * (WIN_HEAL + boonVal(run.boons, 'festin'))));
   run.hp = res.heroHp + out.healed;
   if (floor > S.best) { S.best = floor; out.record = true; }
   if (floor % 5 === 0) { out.sanctuary = true; run.hp = st.maxHp; run.flasks = 3; }
   if (floor % 10 === 0 && !S.portals.includes(floor + 1)) { S.portals.push(floor + 1); out.portal = floor + 1; }
+  if (boonDue(run.wins)) { const o = rollBoons(run.boons, makeRng(hashStr('faveur:' + run.seed + ':' + run.wins)), myPets().length > 0); run.offer = o.length ? o : null; }
   run.floor++;
   return out;
 }
@@ -3872,6 +3991,7 @@ const COACH = {
   parry: { ic: 'shield', t: 'Coup dangereux « ! »', x: ['Le cercle devient bleu : tape quand il se referme sur toi.', 'Parade réussie : dégâts réduits de 70 %.'], cta: 'Je pare' },
   rage: { ic: 't_devaste', t: 'Technique prête', x: ['Ta rage monte quand tu frappes et quand tu encaisses. Elle suffit : touche ta technique en bas de l\'écran.', 'Si tu la laisses monter à 100, tes techniques partent toutes seules. Tu peux couper ça dans les options (engrenage).'] },
   autotech: { ic: 'bolt', t: 'Lancement automatique', x: ['Ta rage était à 100 : le jeu a lancé ta technique pour ne pas la gaspiller.', 'Tu préfères tout décider ? Options (engrenage) → « Techniques auto à rage pleine : non ».'] },
+  boon: { ic: 'phenix', t: 'Faveurs', x: ['Choisis un bonus parmi trois. Il dure jusqu\'à la fin du run, puis disparaît.', 'Nouvelle faveur toutes les 2 victoires : chacune augmente aussi ton XP. Aller loin paie !'] },
   stake: { ic: 'lock', t: 'Continuer ou encaisser', x: ['Continuer : étage suivant, plus d\'XP et de butin, plus de danger.', 'Encaisser : tu gardes tout. Si tu tombes, tu perds le butin du run et la moitié de l\'XP.'] },
   death: { ic: 'heart', t: 'Ce n\'est qu\'un début', x: ['Tu gardes la moitié de l\'XP du run.', 'Répartis tes points, équipe-toi, et retente : chaque run te rend plus fort.'] },
   points: { ic: 'hero', t: 'Points à répartir', x: ['Chaque niveau donne 3 points : Force, Agilité, Vitesse, Vitalité.', 'Onglet Héros : place-les toi-même ou touche « Répartir auto ».'] },
@@ -3987,7 +4107,9 @@ function runView(sc) {
   sc.append(h('div', { class: 'panel dark col' },
     stakeLine(run),
     h('div', { class: 'row' }, icon('heart', 18), h('div', { class: 'grow' }, hpBar(run.hp, st.maxHp)), flasks, h('button', { class: 'btn btn-sm btn-blood', disabled: !canDrink, onclick: drink }, 'Boire')),
-    h('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, `Sanctuaire (vie, fioles) : étage ${nextSanct} · Boss : étage ${nextBoss}`)));
+    h('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, `Sanctuaire (vie, fioles) : étage ${nextSanct} · Boss : étage ${nextBoss}`),
+    ownedBoons().length ? h('button', { class: 'boonbtn', 'aria-label': 'Voir les faveurs du run', onclick: () => overlay(close => [boonList(true), h('button', { class: 'btn btn-stone', onclick: close }, 'Fermer')], { center: true }) }, h('span', { class: 'label' }, 'Faveurs'), boonList()) : null));
+  if (run.offer) { sc.append(h('div', { class: 'panel' }, boonPicker(id => { toast(BOONS[id].name + ' obtenue'); render(); }))); return; }
   sc.append(foeCard(run.floor));
   sc.append(h('div', { class: 'decide cta' },
     h('button', { class: 'btn btn-gold', onclick: startFight }, h('span', null, 'Combattre', h('small', null, `étage ${run.floor}`))),
@@ -3999,7 +4121,31 @@ function stakeLine(run, big) {
     h('div', { class: 'row' }, icon('lock', 18), h('b', { class: 'grow' }, 'En jeu'), xpTag(run.xp, 16), h('span', { class: 'num' }, `· ${run.loot.length} obj.`)),
     h('div', { class: 'risk' }, run.xp || run.loot.length ? `Si tu tombes : −${run.loot.length} obj. et −${fmt(lose)} XP.` : 'Rien en jeu pour l\'instant.'));
 }
-function drink() { const mx = heroStats().maxHp; S.run.flasks--; S.run.hp = Math.min(mx, S.run.hp + Math.round(mx * .4)); save(); Sfx.init(); Sfx.play('heal'); render(); }
+/* ---------- Faveurs : choix d'une carte parmi trois, puis rappel de celles qu'on possède ---------- */
+function boonIcon(id, size) {
+  const B = BOONS[id];
+  return h('span', { class: 'bico', style: { '--bc': BOON_CATS[B.cat].col } }, icon(B.ic, size || 26));
+}
+function boonPicker(onPick) {
+  const run = S.run, box = h('div', { class: 'boons' },
+    h('div', { class: 'boons-h' }, h('b', null, 'Choisis une faveur'), h('small', null, `Jusqu'à la fin du run · +${pct(BOON_XP)} d'XP par victoire`)));
+  run.offer.forEach((id, i) => {
+    const B = BOONS[id], have = (run.boons && run.boons[id]) || 0, v = B.val[have];
+    box.append(h('button', { class: 'boon', style: { '--bc': BOON_CATS[B.cat].col, animationDelay: 120 + i * 90 + 'ms' }, onclick: () => { if (!takeBoon(id)) return; Sfx.init(); Sfx.play('boon'); onPick(id); } },
+      boonIcon(id, 28),
+      h('span', { class: 'boon-t' }, h('b', null, B.name, have ? h('em', null, `rang ${have + 1}`) : null), h('span', null, B.desc(v))),
+      h('span', { class: 'boon-c' }, BOON_CATS[B.cat].name)));
+  });
+  return box;
+}
+const ownedBoons = () => BOON_IDS.filter(id => S.run && S.run.boons && S.run.boons[id]);
+/* Petites icônes des faveurs actives ; full = avec le texte de chacune (menu pause) */
+function boonList(full) {
+  const ids = ownedBoons(); if (!ids.length) return null;
+  if (full) return h('div', { class: 'boonl' }, h('div', { class: 'label', style: { textAlign: 'center' } }, 'Faveurs du run'), ids.map(id => h('div', { class: 'row' }, boonIcon(id, 20), h('span', { class: 'grow' }, h('b', null, BOONS[id].name + (S.run.boons[id] > 1 ? ' II' : '')), ' : ', BOONS[id].desc(boonVal(S.run.boons, id))))));
+  return h('div', { class: 'boonstrip' }, ids.map(id => h('span', { title: `${BOONS[id].name} : ${BOONS[id].desc(boonVal(S.run.boons, id))}` }, boonIcon(id, 18), S.run.boons[id] > 1 ? h('i', null, 'II') : null)));
+}
+function drink() { const mx = heroStats().maxHp; S.run.flasks--; S.run.hp = Math.min(mx, S.run.hp + Math.round(mx * flaskHeal())); save(); Sfx.init(); Sfx.play('heal'); render(); }
 function runSummary(L, compact) {
   const title = L.reason === 'death' ? 'Run terminé : tombé' : 'Run terminé : encaissé';
   return h('div', { class: 'panel col summary' },
@@ -4031,7 +4177,7 @@ async function startFight() {
 function resolvePendingFight() {
   const P = S.pendingFight; S.pendingFight = null;
   if (!P || !S.run || S.run.floor !== P.floor) return;
-  const res = simulateFight(Object.assign({}, S.hero, { loadout: P.lo }), S.equip, myPets(), S.run.hp, enemyAt(P.floor), P.seed, { noEvents: true });
+  const res = simulateFight(Object.assign({}, S.hero, { loadout: P.lo, boons: S.run.boons }), S.equip, myPets(), S.run.hp, enemyAt(P.floor), P.seed, { noEvents: true });
   const out = applyOutcome(enemyAt(P.floor), res); save();
   setTimeout(() => toast(`Combat de l'étage ${P.floor} terminé en automatique : ${out.win ? 'victoire' : 'défaite'}`), 300);
 }
@@ -4082,6 +4228,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const root = h('div', { class: 'fight' },
     canvas,
     h('div', { class: 'fhud' }, side('L', heroEnt, heroEq), h('div', { class: 'fl' }, h('span', null, 'Étage'), h('b', { class: 'num' }, floor)), side('R', en, en.equip), pauseBtn),
+    boonList(),
     banner,
     h('div', { class: 'fbottom' },
       rageBox,
@@ -4098,7 +4245,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
   const fp = new FightPlayer(canvas, {
     F, heroEnt, heroEquip: heroEq, heroPets: pets, enemy: en, floor, speed: S.speed, heroSprite: S.heroSprite !== false, autoTech: S.autoTech !== false,
     onAutoTech: () => { if (!coachDone('autotech')) { fp.togglePause(true); coach('autotech').then(() => fp.togglePause(false)); } },
-    orbVal: Math.max(2, Math.round(xpReward(floor) * .06)), xpWin: Math.round(xpReward(floor) * (1 + heroStats().xpBonus)),
+    orbVal: Math.max(2, Math.round(xpReward(floor) * .06)), xpWin: winXp(floor),
     onHp: hp => { for (const k in hp) { if (!bars[k]) continue; if (k.length === 1) setHpb(bars[k], hp[k], U[k].max); else bars[k].firstChild.style.width = clamp(hp[k] / U[k].max, 0, 1) * 100 + '%'; } },
     onRage: F2 => {
       const r = F2.rage(); rageFill.style.width = r / RAGE.max * 100 + '%'; rageVal.textContent = `${r} / ${RAGE.max}`;
@@ -4133,6 +4280,7 @@ function showFight(heroEnt, heroEq, pets, en, F, floor) {
     const ov = overlay(close => [
       h('h2', null, 'Pause'),
       h('div', { class: 'label', style: { textAlign: 'center' } }, 'Vitesse'), spd,
+      boonList(true),
       h('button', { class: 'btn btn-gold', onclick: () => { close(); fp.togglePause(false); } }, 'Reprendre'),
       h('button', { class: 'btn btn-stone', onclick: () => { close(); fp.skip(); } }, 'Passer le combat'),
       h('p', { style: { margin: 0, fontSize: '13px', textAlign: 'center', color: 'var(--muted)' } }, 'Passer joue la fin du combat en automatique : sans coup parfait ni parade, techniques lancées dès que possible.'),
@@ -4162,25 +4310,32 @@ function showVictory(out, fp, root) {
   const run = S.run, st = heroStats();
   const items = [
     h('h2', { class: 'win' }, out.boss ? 'BOSS VAINCU' : 'VICTOIRE'),
-    h('div', { class: 'row', style: { justifyContent: 'center', gap: '14px' } }, h('span', { class: 'label' }, `Étage ${out.floor}`), xpTag(out.xp + out.orbXp, 22), out.record ? h('span', { class: 'chip', style: { background: 'var(--gold)' } }, 'Record') : null),
+    h('div', { class: 'row', style: { justifyContent: 'center', gap: '14px' } }, h('span', { class: 'label' }, `Étage ${out.floor}`), xpTag(out.xp + out.orbXp, 22), out.record ? h('span', { class: 'chip', style: { background: 'var(--butter)', color: 'var(--on)' } }, 'Record') : null),
   ];
   if (out.orbXp) items.push(h('div', { style: { fontSize: '12px', textAlign: 'center', color: 'var(--muted-ink)' } }, `dont +${out.orbXp} XP d'orbes attrapées`));
   out.loot.forEach((it, i) => items.push(lootRow(it, i, true)));
   if (out.portal) items.push(h('div', { class: 'tip' }, icon('portal', 20), h('span', null, `Portail ouvert : tes prochains runs pourront démarrer à l'étage ${out.portal}.`)));
   if (out.sanctuary) items.push(h('div', { class: 'tip warm' }, icon('flame', 20), h('span', null, `Sanctuaire : vie et fioles restaurées. Ton butin reste en jeu.`)));
+  const tail = h('div', { class: 'col', style: { gap: 'inherit' } }); items.push(tail);
+  const drawTail = () => {
+  tail.innerHTML = '';
+  if (run.offer) { tail.append(boonPicker(() => { drawTail(); ov.sheet.scrollTop = ov.sheet.scrollHeight; })); setTimeout(() => { coach('boon'); if (ov.sheet.scrollHeight > ov.sheet.clientHeight + 4) ov.sheet.scrollTo({ top: ov.sheet.scrollHeight, behavior: 'smooth' }); }, 700); return; }
   const nf = run.floor, nx = enemyAt(nf), wc = winChance(heroFor(nf), S.equip, myPets(), run.hp, nx, 50), [lab, col] = oddsInfo(wc);
   const tr = enemyTraits(nx, st);
-  items.push(h('div', { class: 'col', style: { gap: '4px' } },
+  const strip = boonList(); if (strip) tail.append(strip);
+  tail.append(h('div', { class: 'col', style: { gap: '4px' } },
     h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'label' }, out.healed && !out.sanctuary ? `Vie · +${out.healed}` : 'Vie'), h('span', { style: { fontSize: '13px' } }, `Étage ${nf}${nx.boss ? ' (boss)' : ''} : `, h('b', { style: { color: col } }, `${lab} ${Math.round(wc * 100)}%`))),
     hpBar(run.hp, st.maxHp),
     tr.length ? h('div', { style: { fontSize: '12px', color: 'var(--muted-ink)' } }, `${nx.name} : ${tr.map(t => TRAITS[t].name).join(', ')}. Techniques : ${curLoadout(nf).map(id => ACTIVES[id].name).join(', ') || 'aucune'}.`) : null));
-  items.push(stakeLine(run, true));
-  items.push(h('div', { class: 'decide' },
+  tail.append(stakeLine(run, true));
+  tail.append(h('div', { class: 'decide' },
     h('button', { class: 'btn btn-gold', onclick: () => { ov.close(); fp.destroy(); root.remove(); startFight(); } }, h('span', null, 'Continuer', h('small', null, `étage ${nf} · ${Math.round(wc * 100)}%`))),
     h('button', { class: 'btn btn-soul', onclick: () => { ov.close(); endRun('retreat'); Sfx.play('level'); leaveFight(fp, root); } }, h('span', null, 'Encaisser', h('small', null, `${fmt(run.xp)} XP · ${run.loot.length} obj.`)))));
-  items.push(h('button', { class: 'btn btn-ghost', onclick: () => { ov.close(); leaveFight(fp, root); } }, 'Voir l\'adversaire, changer de techniques'));
-  const ov = overlay(items, { dismiss: false });
+  tail.append(h('button', { class: 'btn btn-ghost', onclick: () => { ov.close(); leaveFight(fp, root); } }, 'Voir l\'adversaire, changer de techniques'));
   setTimeout(() => coach('stake'), 500);
+  };
+  const ov = overlay(items, { dismiss: false });
+  drawTail();
 }
 function showDeath(out, fp, root) {
   Sfx.play('death'); Music.set(null);

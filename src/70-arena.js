@@ -946,6 +946,13 @@ class FightPlayer {
       await this.wait(500);
     } else if (e.type === 'regen') { const v = this.v[e.who]; this.num(v.x + 12, this.top(v) + 8, '+' + e.heal, 'green', 16); }
     else if (e.type === 'stunned') { const v = this.v[e.who]; v.stun = 1.2; this.text(v.x, this.top(v) - 20, 'SONNÉ', '#ffdb8f', 15, -.02); this.log(`${v.name} est sonné et perd son tour.`, e.who[0]); await this.wait(420); }
+    else if (e.type === 'burn') { const v = this.v[e.who]; v.flash = .5; this.burst(v.x, this.chest(v), '#ff8a3c', 14); this.num(v.x - 14, this.top(v) + 8, '-' + e.dmg, 'orange', 20); this.log(`${v.name} brûle (${e.dmg}).`, e.who[0]); await this.wait(160); }
+    else if (e.type === 'boon') { // Phénix : le héros se relève
+      const v = this.v[e.who], col = '#ff9a3c'; v.glow = 1; Sfx.play('level'); setPose(v, 'victory', 8); v.expr = 'grin';
+      this.hitstop(160); this.slowmo(.35, 420); this.pillar(v, col); this.ring(v, col); setTimeout(() => this.ring(v, '#ffe7a8'), 120); this.flash(col, .3, 480); this.burst(v.x, this.chest(v), '#ffdb8f', 26);
+      this.num(v.x - 34, this.top(v) + 46, '+' + e.heal, 'green', 32); this.call(BOONS[e.id].name.toUpperCase(), 'Tu te relèves !', '#ffb45a', 1500);
+      this.log(`${v.name} renaît (+${e.heal} PV).`, e.who[0]); await this.wait(1000); setPose(v, 'idle', 10); v.expr = 'neutral';
+    }
     else if (e.type === 'active') await this.playActive(e);
   }
   async playActive(e) {
@@ -1045,6 +1052,9 @@ class FightPlayer {
         this.call('DÉVASTATEUR', 'Coup chargé, impossible à esquiver', '#ffb994'); this.slowmo(.3, 260); this.emblem(D, 'devaste', '#ffb994', true); this.ring(D, '#ffb994');
       } else if (e.crit) { this.hitstop(60); this.flash('#ffffff', .14, 160); this.slowmo(.35, 180); }
       if (e.pierce) { this.text(D.x, this.top(D) - 58, 'ARMURE IGNORÉE', '#cfd6de', 14, -.02); this.burst(hx, hy, '#cfd6de', 12); this.emblem(D, 'brise', '#cfd6de', true); }
+      if (e.ignite) { this.burst(hx, hy, '#ff8a3c', 18); this.text(D.x, this.top(D) - 72, 'ENFLAMMÉ', '#ff9a3c', 14, -.02); }
+      if (e.exec) { this.text(D.x, this.top(D) - 60, 'EXÉCUTION', '#ff9b9b', 22, -.02); this.shake(9); this.rays(D, '#ff9b9b'); Sfx.play('ko'); }
+      if (e.reflect) { this.text(A.x, this.top(A) - 30, 'RENVOI', '#9cc9ff', 15, -.02); this.burst(A.x, this.chest(A), '#9cc9ff', 12); }
       if (e.heal) this.num(A.x, this.top(A) + 4, '+' + e.heal, 'green', 20);
       if (e.thorns) { A.flash = .7; this.num(A.x, this.top(A), '-' + e.thorns, 'hurt', 19); }
       if (e.stun) { D.stun = 1.6; this.text(D.x, this.top(D) - 44, 'ÉTOURDI', '#ffdb8f', 14, -.02); }
@@ -1153,6 +1163,7 @@ const Sfx = {
       else if (name === 'xp' || name === 'soul') { [784, 988, 1319].forEach((f, i) => this._tone(f, .22, 'sine', .1, null, i * .07)); }
       else if (name === 'level') { [392, 523, 659, 784, 1046].forEach((f, i) => this._tone(f, .3, 'triangle', .14, null, i * .08)); }
       else if (name === 'death') { this._tone(220, 1.4, 'sawtooth', .08, 55); this._tone(165, 1.6, 'sine', .25, 40); }
+      else if (name === 'boon') { [440, 554, 659, 880].forEach((f, i) => this._tone(f, .5, 'sine', .11, null, i * .07)); this._tone(1760, .6, 'triangle', .04, null, .28); this._noise(.5, 4200, 3, .12, 7000); }
       else if (name === 'tap') this._tone(660, .05, 'triangle', .06);
       else if (name === 'perfect') { [988, 1319, 1760].forEach((f, i) => this._tone(f, .16, 'triangle', .13, null, i * .045)); this._noise(.1, 5000, 2, .25); }
       else if (name === 'good') this._tone(880, .12, 'triangle', .1);

@@ -19,10 +19,10 @@ function computeStats(ent, equip) {
   const wDmg = equip.weapon ? equip.weapon.dmg : W.dmg;
   const A = equip.armor ? ARMORS[equip.armor.base] : null;
   const has = id => ent.skills.includes(id);
-  // boss : +25 %, puis de plus en plus dangereux à partir de l'étage 60 (sommet très dur mais faisable, façon souls-like) :
+  // boss : +35 % (les faveurs du run aident le héros), puis de plus en plus dangereux à partir de l'étage 60 (sommet très dur mais faisable, façon souls-like) :
   // le renfort porte surtout sur les dégâts (il faut parer), peu sur les PV (le combat ne s'éternise pas)
   const late = ent.boss ? Math.max(0, (ent.level || 0) - BOSS_LATE.from) * BOSS_LATE.per : 0;
-  const bossMul = ent.boss ? 1.25 * (1 + late * .5) : 1, bossDmg = ent.boss ? 1.25 * (1 + late * 1.5) : 1;
+  const bossMul = ent.boss ? BOSS_MUL * (1 + late * .5) : 1, bossDmg = ent.boss ? BOSS_MUL * (1 + late * 1.5) : 1;
 
   const st = {
     ...s,
